@@ -1,44 +1,201 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
+  <head>
 
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0"
-  />
+    <!-- =========================================
+         BASIC CONFIGURATION
+    ========================================== -->
 
-  <meta name="theme-color" content="#0b0806" />
+    <meta charset="UTF-8" />
 
-  <meta
-    name="description"
-    content="Discover food destinations, cook together, meet dining companions, explore Food Walks and find recipe inspiration with FoodKindl."
-  />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    />
 
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="FoodKindl" />
+    <meta name="theme-color" content="#0b0806" />
 
-  <meta
-    property="og:title"
-    content="FoodKindl — Meet People Through Food"
-  />
+    <title>
+      FoodKindl — Meet People Through Food
+    </title>
 
-  <meta
-    property="og:description"
-    content="Discover new flavours, shared experiences and meaningful connections through food."
-  />
+    <!-- =========================================
+         SEO
+    ========================================== -->
 
-  <meta property="og:url" content="https://foodkindl.com/" />
+    <meta
+      name="description"
+      content="Meet new people through food with FoodKindl. Cook together, dine out, discover restaurants along your route with Food Walk and explore recipes with AI Kitchen."
+    />
 
-  <link rel="icon" type="image/png" href="/images/icon.png" />
+    <meta name="author" content="FoodKindl" />
 
-  <title>FoodKindl — Meet People Through Food</title>
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large"
+    />
 
-</head>
+    <!-- =========================================
+         FAVICON
+    ========================================== -->
 
-<body>
-  <div id="root"></div>
+    <link
+      rel="icon"
+      type="image/webp"
+      href="/images/icon.webp"
+    />
 
-  <script type="module" src="/src/main.jsx"></script>
-</body>
+    <!-- =========================================
+         FONT OPTIMISATION
+    ========================================== -->
+
+    <link
+      rel="preconnect"
+      href="https://fonts.googleapis.com"
+    />
+
+    <link
+      rel="preconnect"
+      href="https://fonts.gstatic.com"
+      crossorigin
+    />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- =========================================
+         OPEN GRAPH
+         WHATSAPP / FACEBOOK / LINKEDIN
+    ========================================== -->
+
+    <meta property="og:type" content="website" />
+
+    <meta property="og:site_name" content="FoodKindl" />
+
+    <meta
+      property="og:title"
+      content="FoodKindl — Meet People Through Food"
+    />
+
+    <meta
+      property="og:description"
+      content="Discover food. Meet people. Build connections. Cook together, dine out and discover your next food experience."
+    />
+
+    <meta
+      property="og:url"
+      content="https://foodkindl.com/"
+    />
+
+    <meta
+      property="og:image"
+      content="https://foodkindl.com/images/og-foodkindl.jpg"
+    />
+
+    <meta
+      property="og:image:secure_url"
+      content="https://foodkindl.com/images/og-foodkindl.jpg"
+    />
+
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+
+    <meta property="og:image:width" content="1200" />
+
+    <meta property="og:image:height" content="630" />
+
+    <meta
+      property="og:image:alt"
+      content="FoodKindl — Discover food, meet people and build connections."
+    />
+
+    <meta property="og:locale" content="en_IN" />
+
+    <!-- =========================================
+         TWITTER / X CARD
+    ========================================== -->
+
+    <meta
+      name="twitter:card"
+      content="summary_large_image"
+    />
+
+    <meta
+      name="twitter:title"
+      content="FoodKindl — Meet People Through Food"
+    />
+
+    <meta
+      name="twitter:description"
+      content="Discover restaurants, cook together, meet new people and explore food experiences with FoodKindl."
+    />
+
+    <meta
+      name="twitter:image"
+      content="https://foodkindl.com/images/og-foodkindl.jpg"
+    />
+
+    <meta
+      name="twitter:image:alt"
+      content="FoodKindl — Meet People Through Food"
+    />
+
+    <!-- =========================================
+         STRUCTURED DATA
+    ========================================== -->
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://foodkindl.com/#organization",
+            "name": "FoodKindl",
+            "url": "https://foodkindl.com/",
+            "logo": "https://foodkindl.com/images/icon.webp",
+            "email": "foodkindl74@gmail.com",
+            "description": "A social platform helping people connect through food and shared experiences.",
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Bengaluru",
+              "addressRegion": "Karnataka",
+              "addressCountry": "IN"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://foodkindl.com/#website",
+            "url": "https://foodkindl.com/",
+            "name": "FoodKindl",
+            "inLanguage": "en-IN",
+            "publisher": {
+              "@id": "https://foodkindl.com/#organization"
+            }
+          }
+        ]
+      }
+    </script>
+
+  </head>
+
+  <body style="margin: 0; background-color: #0b0806;">
+
+    <noscript>
+      Please enable JavaScript to explore FoodKindl,
+      discover food experiences and connect with people.
+    </noscript>
+
+    <div id="root"></div>
+
+    <script
+      type="module"
+      src="/src/main.jsx"
+    ></script>
+
+  </body>
 </html>

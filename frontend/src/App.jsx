@@ -4,7 +4,7 @@ import Navbar from "./components/Navbar";
 import { InvitationNotificationsProvider } from "./context/InvitationNotifications";
 import { useAuth, getAccountType } from "./context/AuthContext";
 
-const LandingPage = lazy(() => import("./pages/LandingPage"));
+import LandingPage from "./pages/LandingPage";
 const AboutFoodKindl = lazy(() => import("./pages/AboutPage.jsx"));
 const PublicSOSTracking = lazy(() => import("./pages/PublicSOSTracking"));
 const Login = lazy(() => import("./pages/Login"));
@@ -410,11 +410,7 @@ export default function App() {
       {/* =====================================================
           ROUTES
       ===================================================== */}
-      <Suspense
-        fallback={
-          <AppLoader />
-        }
-      >
+      <Suspense fallback={<span role="status">Loading…</span>}>
         <Routes>
           {/* ===============================================
               PUBLIC WEBSITE
@@ -594,14 +590,6 @@ export default function App() {
           {/* ===============================================
               NOTIFICATIONS
           =============================================== */}
-          <Route
-            path="/notifications"
-            element={
-              <Protected>
-                <Notifications />
-              </Protected>
-            }
-          />
           {/* ===============================================
               FOOD INVITES
           =============================================== */}
@@ -769,15 +757,6 @@ export default function App() {
 />
 <Route path="/partner/dashboard"
 element={<PartnerOnly><PartnerDashboard /></PartnerOnly>}/>
-          <Route
-            path="*"
-            element={
-              <Navigate
-                to="/"
-                replace
-              />
-            }
-          />
         </Routes>
       </Suspense>
       {/* =====================================================

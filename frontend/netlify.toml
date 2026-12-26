@@ -10,7 +10,235 @@
   framework = "#custom"
   functions = "netlify/functions"
 
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(self), camera=(self), microphone=(self)"
+
 [[redirects]]
-  from = "/*"
+  from = "/about"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/ai-kitchen"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/ai-kitchen/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/calendar"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/careers"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community-experiences"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community-guidelines"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community/post/:postId"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/connect"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/connect-dashboard"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/connect/member/:memberId"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/contact"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/cook-together"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/dashboard"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/dine-out"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/dine-out/:dineOutId"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/discover"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-invites"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-invites/:inviteId"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-invites/:inviteId/edit"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-walk"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-walk/journey"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/forgot-password"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/investors"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/login"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/notifications"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/partner/dashboard"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/partners"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/privacy"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/profile"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/register"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/register/restaurant"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/reset-password/:uid/:token"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/safety"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/safety-verification"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/settings"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/sos-safety"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/sos/track/:trackingToken"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/suggest-place"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/terms"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/verification-required"
   to = "/index.html"
   status = 200
