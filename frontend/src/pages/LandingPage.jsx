@@ -356,8 +356,8 @@ const FOOD_WALK_VIDEO_STYLES = `
 `;
 
 const HOW_STEPS = [
-  { number: "01", image: "/images/how-discover.webp", icon: MapPin, title: "Discover", text: "Explore food experiences, local flavours and people who share your interests." },
-  { number: "02", image: "/images/how-connect.webp", icon: Users, title: "Connect", text: "Join or host a cooking or dining experience with like-minded people." },
+  { number: "01", image: "/images/how-discover.png", icon: MapPin, title: "Discover", text: "Explore food experiences, local flavours and people who share your interests." },
+  { number: "02", image: "/images/how-connect.png", icon: Users, title: "Connect", text: "Join or host a cooking or dining experience with like-minded people." },
   { number: "03", image: "/images/how-experience-belong.webp", icon: Utensils, title: "Experience & Belong", text: "Share meals, exchange stories and build meaningful connections across generations." },
 ];
 
