@@ -1,3 +1,4 @@
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { existsSync, statSync } from "node:fs";
@@ -24,6 +25,10 @@ function foodkindlAssetCheck() {
         "images/icon.webp",
         "images/og-foodkindl.jpg",
         "images/landingpage-cooktogether.webp",
+
+        // HOW FOODKINDL WORKS - THREE IMAGES
+        "images/how-discover.webp",
+        "images/how-connect.webp",
         "images/how-experience-belong.webp",
       ];
 
@@ -79,10 +84,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     assetsDir: "assets",
-
     cssCodeSplit: true,
     sourcemap: false,
-
     reportCompressedSize: true,
   },
 });
