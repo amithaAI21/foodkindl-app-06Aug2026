@@ -26,10 +26,6 @@ function foodkindlAssetCheck() {
         "images/og-foodkindl.jpg",
         "images/landingpage-cooktogether.webp",
 
-        // HOW FOODKINDL WORKS - THREE IMAGES
-        "images/how-discover.webp",
-        "images/how-connect.webp",
-        "images/how-experience-belong.webp",
       ];
 
       const missingImages = [];
