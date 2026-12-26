@@ -33,7 +33,8 @@ import "../styles/CommunityValues.css";
 import "../styles/FoodKindlFooter.css";
 import KindliAssistant from "../components/KindliAssistant";
 import CommunityExperiences from "../components/CommunityExperiences";
-import dineOutImage from "../assests/dineout1.webp";
+import dineOutImage from "../assets/dineout1.webp";
+                             
 
 /*
   Social Dining styles are included below.
