@@ -21,14 +21,15 @@ import "../styles/LandingPageAlignment.css";
 import "../styles/CommunityValues.css";
 import "../styles/FoodKindlFooter.css";
 
-import GuestExperiences from "./GuestExperiences";
+import GuestExperiences from "../pages/GuestExperiences";
 import KindliAssistant from "../components/KindliAssistant";
 import CommunityExperiences from "../components/CommunityExperiences";
 import TrustStrip from "../components/TrustStrip";
 
 import dineOutImage from "../assets/dineout1.webp";
-
-
+import discoverImage from "../assets/how-discover.webp";
+import connectImage from "../assets/how-connect.webp";
+import experienceImage from "../assets/how-experience-belong.webp";
 /* ============================================================
    MAIN EXPERIENCES
 ============================================================ */
@@ -68,21 +69,21 @@ const EXPERIENCES = [
 const HOW_STEPS = [
   {
     number: "01",
-    image: "/images/how-discover.webp",
+    image: discoverImage,
     icon: MapPin,
     title: "Discover",
     text: "Explore food experiences, local flavours and people who share your interests.",
   },
   {
     number: "02",
-    image: "/images/how-connect.webp",
+    image: connectImage,
     icon: Users,
     title: "Connect",
     text: "Join or host a cooking or dining experience with like-minded people.",
   },
   {
     number: "03",
-    image: "/images/how-experience-belong.webp",
+    image: experienceImage,
     icon: Utensils,
     title: "Experience & Belong",
     text: "Share meals, exchange stories and build meaningful connections across generations.",

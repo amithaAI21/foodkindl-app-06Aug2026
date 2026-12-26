@@ -5,7 +5,7 @@ import { InvitationNotificationsProvider } from "./context/InvitationNotificatio
 import { useAuth, getAccountType } from "./context/AuthContext";
 import CanonicalUrl from "./components/CanonicalUrl";
 
-import LandingPage from "./pages/LandingPage";
+import LandingPage from "./assets/LandingPage.jsx";
 const AboutFoodKindl = lazy(() => import("./pages/AboutPage.jsx"));
 const PublicSOSTracking = lazy(() => import("./pages/PublicSOSTracking"));
 const Login = lazy(() => import("./pages/Login"));
