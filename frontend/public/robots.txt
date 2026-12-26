@@ -1,3 +1,18 @@
 User-agent: *
 Allow: /
+
+Disallow: /dashboard
+Disallow: /connect-dashboard
+Disallow: /partner/dashboard
+Disallow: /profile
+Disallow: /settings
+Disallow: /notifications
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password/
+Disallow: /sos/track/
+Disallow: /calendar
+Disallow: /verification-required
+
 Sitemap: https://foodkindl.com/sitemap.xml

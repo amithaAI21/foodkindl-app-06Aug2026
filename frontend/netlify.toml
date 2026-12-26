@@ -1,7 +1,21 @@
+# ============================================================
+# FOODKINDL — NETLIFY CONFIGURATION
+# ============================================================
+
+
+# ============================================================
+# PRODUCTION BUILD
+# ============================================================
+
 [build]
   command = "npm run build"
   publish = "dist"
   functions = "netlify/functions"
+
+
+# ============================================================
+# LOCAL DEVELOPMENT
+# ============================================================
 
 [dev]
   command = "npm run dev"
@@ -10,41 +24,106 @@
   framework = "#custom"
   functions = "netlify/functions"
 
+
+# ============================================================
+# JAVASCRIPT AND CSS CACHING
+# Vite-generated versioned assets
+# ============================================================
+
 [[headers]]
   for = "/assets/*"
+
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+
+# ============================================================
+# IMAGE CACHING — 7 DAYS
+# ============================================================
+
 [[headers]]
   for = "/images/*"
+
   [headers.values]
-    Cache-Control = "public, max-age=86400"
+    Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
+
+
+# ============================================================
+# HOMEPAGE CACHE
+# ============================================================
+
+[[headers]]
+  for = "/"
+
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+
+# ============================================================
+# HTML CACHE
+# ============================================================
+
+[[headers]]
+  for = "/index.html"
+
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+
+# ============================================================
+# ROBOTS.TXT
+# ============================================================
+
+[[headers]]
+  for = "/robots.txt"
+
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+
+
+# ============================================================
+# SITEMAP.XML
+# ============================================================
+
+[[headers]]
+  for = "/sitemap.xml"
+
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+
+
+# ============================================================
+# INVESTOR PITCH DECK
+# ============================================================
+
+[[headers]]
+  for = "/FoodKindl-Pitch.pdf"
+
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+
+# ============================================================
+# SECURITY HEADERS
+# ============================================================
 
 [[headers]]
   for = "/*"
+
   [headers.values]
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "SAMEORIGIN"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(self), camera=(self), microphone=(self)"
+    Content-Security-Policy = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+
+
+# ============================================================
+# PUBLIC WEBSITE ROUTES
+# ============================================================
 
 [[redirects]]
   from = "/about"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/ai-kitchen"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/ai-kitchen/*"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/calendar"
   to = "/index.html"
   status = 200
 
@@ -54,122 +133,12 @@
   status = 200
 
 [[redirects]]
-  from = "/community"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/community-experiences"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/community-guidelines"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/community/post/:postId"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/connect"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/connect-dashboard"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/connect/member/:memberId"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
   from = "/contact"
   to = "/index.html"
   status = 200
 
 [[redirects]]
-  from = "/cook-together"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/dashboard"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/dine-out"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/dine-out/:dineOutId"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/discover"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/food"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/food-invites"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/food-invites/:inviteId"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/food-invites/:inviteId/edit"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/food-walk"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/food-walk/journey"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/forgot-password"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
   from = "/investors"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/login"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/notifications"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/partner/dashboard"
   to = "/index.html"
   status = 200
 
@@ -184,7 +153,32 @@
   status = 200
 
 [[redirects]]
-  from = "/profile"
+  from = "/terms"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/safety"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community-guidelines"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community-experiences"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# LOGIN AND REGISTRATION
+# ============================================================
+
+[[redirects]]
+  from = "/login"
   to = "/index.html"
   status = 200
 
@@ -199,17 +193,37 @@
   status = 200
 
 [[redirects]]
+  from = "/forgot-password"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/reset-password/:uid/:token"
   to = "/index.html"
   status = 200
 
 [[redirects]]
-  from = "/safety"
+  from = "/verification-required"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# MEMBER DASHBOARD
+# ============================================================
+
+[[redirects]]
+  from = "/dashboard"
   to = "/index.html"
   status = 200
 
 [[redirects]]
-  from = "/safety-verification"
+  from = "/connect-dashboard"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/profile"
   to = "/index.html"
   status = 200
 
@@ -219,12 +233,57 @@
   status = 200
 
 [[redirects]]
-  from = "/sos-safety"
+  from = "/calendar"
   to = "/index.html"
   status = 200
 
 [[redirects]]
-  from = "/sos/track/:trackingToken"
+  from = "/notifications"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# COMMUNITY AND CONNECTIONS
+# ============================================================
+
+[[redirects]]
+  from = "/community"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community/post/:postId"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/connect"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/connect/member/:memberId"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/discover"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# FOOD WALK
+# ============================================================
+
+[[redirects]]
+  from = "/food-walk"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-walk/journey"
   to = "/index.html"
   status = 200
 
@@ -233,12 +292,110 @@
   to = "/index.html"
   status = 200
 
+
+# ============================================================
+# AI KITCHEN
+# ============================================================
+
 [[redirects]]
-  from = "/terms"
+  from = "/ai-kitchen"
   to = "/index.html"
   status = 200
 
 [[redirects]]
-  from = "/verification-required"
+  from = "/ai-kitchen/*"
   to = "/index.html"
   status = 200
+
+
+# ============================================================
+# COOK TOGETHER
+# ============================================================
+
+[[redirects]]
+  from = "/cook-together"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# DINE AND CONNECT
+# ============================================================
+
+[[redirects]]
+  from = "/dine-out"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/dine-out/:dineOutId"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# FOOD INVITATIONS
+# ============================================================
+
+[[redirects]]
+  from = "/food-invites"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-invites/:inviteId/edit"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/food-invites/:inviteId"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# FOOD CONTENT
+# ============================================================
+
+[[redirects]]
+  from = "/food"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# RESTAURANT PARTNER DASHBOARD
+# ============================================================
+
+[[redirects]]
+  from = "/partner/dashboard"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# SOS AND SAFETY
+# ============================================================
+
+[[redirects]]
+  from = "/sos-safety"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/safety-verification"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/sos/track/:trackingToken"
+  to = "/index.html"
+  status = 200
+
+
+# ============================================================
+# END OF CONFIGURATION
+#
+# Unknown routes are handled by public/404.html
+# Do not add a catch-all rewrite to index.html.
+# ============================================================

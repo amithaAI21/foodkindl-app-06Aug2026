@@ -33,6 +33,7 @@ import "../styles/CommunityValues.css";
 import "../styles/FoodKindlFooter.css";
 import KindliAssistant from "../components/KindliAssistant";
 import CommunityExperiences from "../components/CommunityExperiences";
+import TrustStrip from "../components/TrustStrip";
 import dineOutImage from "../assets/dineout1.webp";
                              
 
@@ -358,8 +359,8 @@ const FOOD_WALK_VIDEO_STYLES = `
 `;
 
 const HOW_STEPS = [
-  { number: "01", image: "/images/how-discover.png", icon: MapPin, title: "Discover", text: "Explore food experiences, local flavours and people who share your interests." },
-  { number: "02", image: "/images/how-connect.png", icon: Users, title: "Connect", text: "Join or host a cooking or dining experience with like-minded people." },
+  { number: "01", image: "/images/how-discover.webp", icon: MapPin, title: "Discover", text: "Explore food experiences, local flavours and people who share your interests." },
+  { number: "02", image: "/images/how-connect.webp", icon: Users, title: "Connect", text: "Join or host a cooking or dining experience with like-minded people." },
   { number: "03", image: "/images/how-experience-belong.webp", icon: Utensils, title: "Experience & Belong", text: "Share meals, exchange stories and build meaningful connections across generations." },
 ];
 
@@ -773,11 +774,20 @@ export default function LandingPage() {
                   className={`fk-experience-visual fk-${visual}-visual`}
                 >
                   <img
-                    src={image}
-                    alt={subtitle}
-                    loading={visual === "people" ? "eager" : "lazy"}
-                    decoding="async"
-                  />
+            src={image}
+            alt={subtitle}
+            width={824}
+            height={676}
+            loading="eager"
+            fetchPriority={visual === "people" ? "high" : "auto"}
+            decoding="async"
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              display: "block",
+            }}
+          />
                 </div>
 
                 <div className="fk-card-action">
@@ -808,7 +818,14 @@ export default function LandingPage() {
         </div>
       </section>
       {/* FOOD WALK & AI KITCHEN — GUEST ACCESS */}
-      <GuestExperiences foodWalkTo="/food-walk" aiKitchenTo="/ai-kitchen" />
+     <TrustStrip />
+
+{/* FOOD WALK & AI KITCHEN — GUEST ACCESS */}
+
+<GuestExperiences
+  foodWalkTo="/food-walk"
+  aiKitchenTo="/ai-kitchen"
+/>
 
       <section className="fk-purpose-combined" id="our-purpose" aria-labelledby="fk-purpose-title">
         <div className="fk-purpose-panel">

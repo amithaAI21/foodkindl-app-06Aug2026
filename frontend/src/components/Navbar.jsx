@@ -225,7 +225,7 @@ export default function Navbar() {
         aria-label="FoodKindl Home"
       >
         <img
-          src="/images/icon.png"
+          src="/images/icon.webp"
           alt="FoodKindl"
           className="navbar-logo"
         />

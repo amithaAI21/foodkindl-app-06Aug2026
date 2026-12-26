@@ -1,0 +1,232 @@
+/* ==========================================
+   FOODKINDL TRUST AND SAFETY
+========================================== */
+
+.fk-trust {
+  width: 100%;
+  padding: 24px 4%;
+  box-sizing: border-box;
+  background: transparent;
+}
+
+.fk-trust * {
+  box-sizing: border-box;
+}
+
+.fk-trust-container {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 28px 32px;
+
+  background: linear-gradient(
+    135deg,
+    #21150e,
+    #120d09
+  );
+
+  border: 1px solid #5a3824;
+  border-radius: 24px;
+}
+
+/* Heading */
+
+.fk-trust-heading {
+  text-align: center;
+  margin-bottom: 26px;
+}
+
+.fk-trust-eyebrow {
+  display: block;
+  color: #ff873e;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  margin-bottom: 8px;
+}
+
+.fk-trust-heading h2 {
+  margin: 0;
+  color: #fff5eb;
+  font-family: Georgia, serif;
+  font-size: clamp(26px, 2.5vw, 36px);
+  line-height: 1.2;
+}
+
+/* Trust items */
+
+.fk-trust-grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+
+  gap: 0;
+}
+
+.fk-trust-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 22px;
+  min-width: 0;
+}
+
+.fk-trust-item + .fk-trust-item {
+  border-left: 1px solid #503323;
+}
+
+/* Icons */
+
+.fk-trust-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+
+  border-radius: 14px;
+  background: #382014;
+  border: 1px solid #754124;
+  color: #ff873e;
+}
+
+.fk-trust-item:nth-child(2) .fk-trust-icon,
+.fk-trust-item:nth-child(3) .fk-trust-icon {
+  background: #142c20;
+  border-color: #31583e;
+  color: #8cdb9e;
+}
+
+/* Text */
+
+.fk-trust-content h3 {
+  margin: 0 0 6px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff5eb;
+  line-height: 1.4;
+}
+
+.fk-trust-content p {
+  margin: 0;
+  font-size: 14px;
+  color: #ddc9bb;
+  line-height: 1.65;
+}
+
+/* Links */
+
+.fk-trust-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+
+  margin-top: 24px;
+  padding-top: 18px;
+
+  border-top: 1px solid #493022;
+}
+
+.fk-trust-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  color: #ffa168;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fk-trust-links a:hover {
+  color: #ffbf96;
+  text-decoration: underline;
+}
+
+.fk-trust-links a:focus-visible {
+  outline: 2px solid #ff873e;
+  outline-offset: 5px;
+}
+
+.fk-trust-links span {
+  color: #9b684a;
+}
+
+/* Tablet */
+
+@media (max-width: 1100px) {
+  .fk-trust-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .fk-trust-item + .fk-trust-item {
+    border-left: none;
+  }
+
+  .fk-trust-item {
+    padding: 8px;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+  .fk-trust {
+    padding: 16px;
+  }
+
+  .fk-trust-container {
+    padding: 22px 18px;
+    border-radius: 18px;
+  }
+
+  .fk-trust-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .fk-trust-item {
+    padding: 16px 0;
+  }
+
+  .fk-trust-item + .fk-trust-item {
+    border-top: 1px solid #493022;
+  }
+
+  .fk-trust-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  .fk-trust-content h3 {
+    font-size: 15px;
+  }
+
+  .fk-trust-content p {
+    font-size: 13px;
+  }
+
+  .fk-trust-heading {
+    margin-bottom: 12px;
+  }
+
+  .fk-trust-links {
+    gap: 12px;
+    margin-top: 10px;
+  }
+
+  .fk-trust-links a {
+    font-size: 13px;
+    min-height: 44px;
+  }
+
+  .fk-trust-links span {
+    display: none;
+  }
+}
