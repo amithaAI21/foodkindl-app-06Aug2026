@@ -1,11 +1,58 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://foodkindl.com/</loc></url>
-  <url><loc>https://foodkindl.com/about</loc></url>
-  <url><loc>https://foodkindl.com/food-walk</loc></url>
-  <url><loc>https://foodkindl.com/ai-kitchen</loc></url>
-  <url><loc>https://foodkindl.com/partners</loc></url>
-  <url><loc>https://foodkindl.com/investors</loc></url>
-  <url><loc>https://foodkindl.com/contact</loc></url>
-  <url><loc>https://foodkindl.com/safety</loc></url>
-  <url><loc>https://foodkindl.com/community-experiences</loc></url>
+<?xml version="1.0" encoding="UTF-8"?>
+
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+
+  <url>
+    <loc>https://foodkindl.com/</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/about</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/food-walk</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/ai-kitchen</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/partners</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/investors</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/contact</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/careers</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/safety</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/privacy</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/terms</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/community-guidelines</loc>
+  </url>
+
+  <url>
+    <loc>https://foodkindl.com/community-experiences</loc>
+  </url>
+
 </urlset>

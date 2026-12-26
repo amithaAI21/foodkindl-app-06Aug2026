@@ -1,6 +1,5 @@
 import {
   MapPin,
-  BadgeCheck,
   ShieldCheck,
   HeartHandshake,
   ArrowRight,
@@ -18,12 +17,6 @@ const trustItems = [
       "Choose a public café or restaurant for your first meetup.",
   },
   {
-    icon: BadgeCheck,
-    title: "Profile verification",
-    description:
-      "Explore our verification process before meeting someone.",
-  },
-  {
     icon: ShieldCheck,
     title: "SOS & emergency support",
     description:
@@ -36,7 +29,6 @@ const trustItems = [
       "Built for food, friendship and genuine community connections.",
   },
 ];
-
 export default function TrustStrip() {
   return (
     <section

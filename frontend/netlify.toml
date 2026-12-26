@@ -117,7 +117,17 @@
     Permissions-Policy = "geolocation=(self), camera=(self), microphone=(self)"
     Content-Security-Policy = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
 
+# ============================================================
+# SECURITY DISCLOSURE
+# ============================================================
 
+[[headers]]
+  for = "/.well-known/security.txt"
+
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+    Cache-Control = "public, max-age=3600"
+    
 # ============================================================
 # PUBLIC WEBSITE ROUTES
 # ============================================================

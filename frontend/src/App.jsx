@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import { InvitationNotificationsProvider } from "./context/InvitationNotifications";
 import { useAuth, getAccountType } from "./context/AuthContext";
+import CanonicalUrl from "./components/CanonicalUrl";
 
 import LandingPage from "./pages/LandingPage";
 const AboutFoodKindl = lazy(() => import("./pages/AboutPage.jsx"));
@@ -398,6 +399,7 @@ export default function App() {
   return (
     <InvitationNotificationsProvider key={invitationUserId ?? "guest"} userId={invitationUserId}>
       <ScrollToTop />
+      <CanonicalUrl />
       <ThemeController />
       {/* =====================================================
           NAVBAR

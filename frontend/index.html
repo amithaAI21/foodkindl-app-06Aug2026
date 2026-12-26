@@ -145,41 +145,51 @@
     />
 
     <!-- =========================================
-         STRUCTURED DATA
-    ========================================== -->
+     FOODKINDL STRUCTURED DATA & SOCIAL MEDIA
+========================================== -->
 
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "Organization",
-            "@id": "https://foodkindl.com/#organization",
-            "name": "FoodKindl",
-            "url": "https://foodkindl.com/",
-            "logo": "https://foodkindl.com/images/icon.webp",
-            "email": "foodkindl74@gmail.com",
-            "description": "A social platform helping people connect through food and shared experiences.",
-            "address": {
-              "@type": "PostalAddress",
-              "addressLocality": "Bengaluru",
-              "addressRegion": "Karnataka",
-              "addressCountry": "IN"
-            }
-          },
-          {
-            "@type": "WebSite",
-            "@id": "https://foodkindl.com/#website",
-            "url": "https://foodkindl.com/",
-            "name": "FoodKindl",
-            "inLanguage": "en-IN",
-            "publisher": {
-              "@id": "https://foodkindl.com/#organization"
-            }
-          }
-        ]
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://foodkindl.com/#organization",
+      "name": "FoodKindl",
+      "url": "https://foodkindl.com/",
+      "logo": "https://foodkindl.com/images/icon.webp",
+      "image": "https://foodkindl.com/images/og-foodkindl.jpg",
+      "email": "foodkindl74@gmail.com",
+      "description": "FoodKindl is a social platform connecting people through cooking, dining, food discovery and shared experiences.",
+      "slogan": "Discover food. Meet people. Build connections.",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Bengaluru",
+        "addressRegion": "Karnataka",
+        "addressCountry": "IN"
+      },
+      "sameAs": [
+        "https://www.instagram.com/foodkindl/",
+        "https://www.linkedin.com/company/foodkindl/",
+        "https://www.facebook.com/KnightnKindlfoodkindl"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://foodkindl.com/#website",
+      "url": "https://foodkindl.com/",
+      "name": "FoodKindl",
+      "alternateName": "FoodKindl Connect",
+      "description": "Meet people through food, discover restaurants, cook together and explore recipes with AI Kitchen.",
+      "inLanguage": "en-IN",
+      "publisher": {
+        "@id": "https://foodkindl.com/#organization"
       }
-    </script>
+    }
+  ]
+}
+</script>
+    
 
   </head>
 
