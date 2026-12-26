@@ -8,7 +8,7 @@ import React, {
 import api from "../../api";
 import ShareExperience from "../ShareExperience";
 
-import heroImage from "../../assets/cook-together-hero.png";
+import heroImage from "../../assets/cook-together-hero.webp";
 
 import {
   publishCookTogether,
