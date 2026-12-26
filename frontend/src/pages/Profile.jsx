@@ -35,6 +35,8 @@ import {
 import {
 
   Link,
+  useLocation,
+  useNavigate,
 
 } from "react-router-dom";
 
@@ -322,8 +324,14 @@ export default function Profile() {
     user,
 
     reloadUser,
+    dashboardPath,
 
   } = useAuth();
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const onboarding = location.state?.onboarding === true;
+  const saveBusy = useRef(false);
 
   const profile =
 
@@ -1227,6 +1235,8 @@ export default function Profile() {
   ) {
 
     event.preventDefault();
+    if (saveBusy.current) return;
+    saveBusy.current = true;
 
     setMessage("");
 
@@ -1474,6 +1484,14 @@ export default function Profile() {
 
       }
 
+      // Only newly registered members leave the editor after a
+      // successful save. Normal profile edits keep the existing behavior.
+      if (onboarding) {
+          navigate("/connect-dashboard", {
+            replace: true,
+          });
+        }
+
     } catch (
 
       requestError
@@ -1522,6 +1540,7 @@ export default function Profile() {
 
     } finally {
 
+      saveBusy.current = false;
       setSubmitting(false);
 
       setUploadStatus("");
@@ -1546,7 +1565,7 @@ export default function Profile() {
     <main className="fk-profile-editorial">
       <div className="fkp-wrap">
         <header className="fkp-page-actions">
-          <Link to="/dashboard" className="fkp-secondary"><ArrowLeft size={17} /> Back to dashboard</Link>
+          {!onboarding && <Link to="/dashboard" className="fkp-secondary"><ArrowLeft size={17} /> Back to dashboard</Link>}
           <button type="button" className="fkp-secondary" onClick={refreshProfile} disabled={refreshing || submitting}>
             <RefreshCw size={17} className={refreshing ? "fkp-spin" : ""} />{refreshing ? "Refreshing…" : "Refresh"}
           </button>
@@ -1559,7 +1578,7 @@ export default function Profile() {
               <button type="button" className="fkp-avatar-edit" aria-label="Change primary photo" title="Change primary photo" onClick={() => primaryPhotoRef.current?.click()} disabled={submitting || refreshing}><Camera size={17} aria-hidden="true" /></button>
             </div>
             <div className="fkp-identity">
-              <p className="fkp-kicker">YOUR FOODKINDL PROFILE</p>
+              <p className="fkp-kicker">{onboarding ? "COMPLETE YOUR PROFILE" : "YOUR FOODKINDL PROFILE"}</p>
               <h1>{displayName}</h1>
               {user?.email && <p className="fkp-email">{user.email}</p>}
               <div className="fkp-identity-meta">
@@ -1580,7 +1599,7 @@ export default function Profile() {
           <a href="#profile-food"><ChefHat size={17} />Food identity</a>
           <a href="#profile-privacy"><ShieldCheck size={17} />Privacy & safety</a>
           <a href="#profile-gallery"><Camera size={17} />Gallery</a>
-          <button type="submit" form="fkp-profile-form" className="fkp-primary" disabled={submitting || refreshing}>{submitting ? "Saving…" : "Save changes"}</button>
+          <button type="submit" form="fkp-profile-form" className="fkp-primary" disabled={submitting || refreshing}>{submitting ? "Saving…" : onboarding ? "Save & continue" : "Save changes"}</button>
         </nav>
 
         <form id="fkp-profile-form" className="fkp-form" onSubmit={submit} encType="multipart/form-data">
@@ -1704,8 +1723,8 @@ export default function Profile() {
           {message && <p className="fkp-message fkp-success" role="status"><CheckCircle2 size={18} />{message}</p>}
 
           <div className="fkp-save">
-            <div><strong>Keep your profile up to date</strong><p>Save your changes to update your FoodKindl profile.</p></div>
-            <button type="submit" className="fkp-primary" disabled={submitting || refreshing}>{submitting ? "Saving profile…" : "Save changes"}</button>
+            <div><strong>{onboarding ? "Ready to discover FoodKindl?" : "Keep your profile up to date"}</strong><p>{onboarding ? "Save your profile to start connecting with the community." : "Save your changes to update your FoodKindl profile."}</p></div>
+            <button type="submit" className="fkp-primary" disabled={submitting || refreshing}>{submitting ? "Saving profile…" : onboarding ? "Save & continue" : "Save changes"}</button>
           </div>
         </form>
       </div>

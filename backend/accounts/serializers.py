@@ -675,16 +675,10 @@ class RegisterSerializer(serializers.ModelSerializer):
 
             profile.preferred_portal = "member"
 
-        # -----------------------------------------------
-        # EMAIL VERIFICATION
-        # -----------------------------------------------
-
-        profile.email_verified_at = None
+        # Email verification is not part of the account flow.
+        # Keep any legacy email_verified_at database field untouched.
 
         profile.save()
-
-        # Verification email is sent by RegisterView.
-        # Registration does not issue JWT tokens.
 
         return user
 
@@ -750,23 +744,6 @@ class EmailLoginSerializer(serializers.Serializer):
 
 
         profile, _ = Profile.objects.get_or_create(user=user)
-
-
-
-        # Check verification only after successful authentication.
-
-        if not profile.is_email_verified:
-
-            raise serializers.ValidationError({
-
-                "detail": "Verify your email before logging in.",
-
-                "code": "email_not_verified",
-
-            })
-
-
-
         refresh = RefreshToken.for_user(user)
 
 

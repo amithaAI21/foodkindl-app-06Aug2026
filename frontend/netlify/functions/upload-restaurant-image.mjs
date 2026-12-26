@@ -222,10 +222,40 @@ export default async (
     // DO NOT leave this disabled in production.
     // ========================================================
 
-    console.warn(
-      "DEBUG MODE: Custom upload-secret validation is disabled."
-    );
+    // ==========================================================
+// VALIDATE DJANGO UPLOAD SECRET
+// ==========================================================
 
+const expectedSecret = (
+  process.env.NETLIFY_BLOB_UPLOAD_SECRET || ""
+).trim();
+
+const providedSecret = (
+  request.headers.get("x-foodkindl-upload-secret") || ""
+).trim();
+
+if (!expectedSecret) {
+  return jsonResponse(
+    {
+      success: false,
+      detail: "Image storage is not configured.",
+    },
+    500
+  );
+}
+
+if (
+  !providedSecret ||
+  providedSecret !== expectedSecret
+) {
+  return jsonResponse(
+    {
+      success: false,
+      detail: "Unauthorized image upload.",
+    },
+    403
+  );
+}
 
     // ========================================================
     // MULTIPART FORM DATA

@@ -51,6 +51,11 @@ function normalizeMobile(value) {
     ""
   );
 
+  // Restaurant partners may register without a phone number.
+  if (!mobile) {
+    return "";
+  }
+
   if (mobile.startsWith("+91")) {
     mobile = mobile.slice(3);
   } else if (
@@ -172,7 +177,7 @@ export function AuthProvider({ children }) {
         error?.response?.status || error?.message
       );
 
-      if (error?.response?.status === 401) {
+      if ([401, 403].includes(error?.response?.status)) {
         clearAuth();
       } else {
         setUser(null);
@@ -215,6 +220,7 @@ export function AuthProvider({ children }) {
         localStorage.removeItem(REFRESH_KEY);
       }
 
+      setUser(null);
       setIsAuthenticated(true);
       setLoading(false);
 
@@ -228,7 +234,14 @@ export function AuthProvider({ children }) {
         currentUser = fetchedUser;
       }
 
+      // loadUser clears auth when the server rejects the token.
+      // Never restore response user details after an authentication failure.
+      if (!localStorage.getItem(ACCESS_KEY)) {
+        throw new Error("Your session could not be authenticated.");
+      }
+
       if (!currentUser) {
+        clearAuth();
         throw new Error(
           "Login succeeded, but user details were not returned."
         );
@@ -238,7 +251,7 @@ export function AuthProvider({ children }) {
 
       return currentUser;
     },
-    [loadUser]
+    [loadUser, clearAuth]
   );
 
   /* =======================================================
@@ -320,9 +333,15 @@ export function AuthProvider({ children }) {
 
     /* PHONE NUMBER */
 
-    const phone_number = normalizeMobile(
-      payload?.phone_number
-    );
+    const rawPhone = String(payload?.phone_number ?? "").trim();
+
+    if (account_type === "member" && !rawPhone) {
+      throw new Error("Phone number is required for member accounts.");
+    }
+
+    const phone_number = rawPhone
+      ? normalizeMobile(rawPhone)
+      : "";
 
     /* PASSWORD */
 
@@ -365,11 +384,24 @@ export function AuthProvider({ children }) {
       registrationData
     );
 
-    // Email verification is handled by Django.
-    // Registration does not automatically log in.
-
+    // Preserve the return value for restaurant-partner registration.
+    // Member registration consumes this response via completeRegistration.
     return response.data;
   }, []);
+
+  /* =======================================================
+     START THE NEW MEMBER ONBOARDING SESSION
+  ======================================================= */
+
+  const completeRegistration = useCallback(async (data) => {
+    if (data?.account_created !== true || !data?.access) {
+      throw new Error(
+        data?.detail || "Registration succeeded, but the server did not return a sign-in session. Check the updated backend."
+      );
+    }
+
+    return completeLogin(data);
+  }, [completeLogin]);
 
   /* =======================================================
      LOGOUT
@@ -457,6 +489,7 @@ export function AuthProvider({ children }) {
       loading,
       login,
       register,
+      completeRegistration,
       logout,
 
       reloadUser: loadUser,
@@ -471,6 +504,7 @@ export function AuthProvider({ children }) {
       loading,
       login,
       register,
+      completeRegistration,
       logout,
       loadUser,
       isAuthenticated,

@@ -19,7 +19,7 @@ const CommunityGuidelines = lazy(() => import("./pages/CommunityGuidelines"));
 const SafetyCentre = lazy(() => import("./pages/SafetyCentre"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
-
+import NotFound from "./pages/NotFound";
 // ============================================================
 // LOGGED-IN APP PAGES
 // ============================================================
@@ -431,6 +431,8 @@ export default function App() {
               <Login />
             }
           />
+
+          <Route path="*" element={<NotFound />} />
           <Route
             path="/register"
             element={

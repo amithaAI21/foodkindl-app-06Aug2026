@@ -5,6 +5,8 @@ from .views import (
     learn_share_content,
 )
 
+from .views import contact_view
+
 urlpatterns = [
     path(
         "homepage-video/",
@@ -16,4 +18,6 @@ urlpatterns = [
         learn_share_content,
         name="learn-share",
     ),
+    
+    path("contact/", contact_view, name="website-contact"),
 ]

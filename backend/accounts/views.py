@@ -6,6 +6,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
 from .models import Profile
 from .serializers import BlockedMemberSerializer, EmailLoginSerializer, FoodMatchMemberSerializer, ProfileSerializer, RegisterSerializer, UserSerializer
 from .utils import users_are_blocked
@@ -251,71 +252,115 @@ def calculate_food_match(current_profile, other_profile):
 
 
 class RegisterView(generics.CreateAPIView):
+
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
     serializer_class = RegisterSerializer
 
     def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
+
+        serializer = self.get_serializer(
+            data=request.data
+        )
+
         serializer.is_valid(raise_exception=True)
 
-        # Create user and save phone number.
         with transaction.atomic():
+
             user = serializer.save()
 
-        profile, _ = Profile.objects.get_or_create(
-            user=user
-        )
-
-        # Do not expose the full phone number in
-        # the unauthenticated registration response.
-        response_data = {
-            "account_created": True,
-            "email_sent": False,
-            "phone_verified": profile.is_phone_verified,
-        }
-
-        try:
-            send_verification_email(user)
-
-        except Exception:
-            # Log the complete traceback on the backend.
-            # Never expose SMTP credentials to users.
-            logger.exception(
-                "FoodKindl verification email failed "
-                "for user_id=%s",
-                user.pk,
+            profile, _ = Profile.objects.get_or_create(
+                user=user
             )
 
-            response_data["detail"] = (
-                "Your FoodKindl account was created, "
-                "but we couldn't send the verification "
-                "email. Please use the resend "
-                "verification option."
-            )
+            # ==========================================
+            # MEMBER REGISTRATION
+            # ==========================================
+
+            if profile.account_type == "member":
+
+                response_data = {
+                    "account_created": True,
+                    "phone_verified": profile.is_phone_verified,
+                }
+
+                # Prevent disabled or privileged accounts
+                # from receiving automatic login tokens.
+
+                if (
+                    not user.is_active
+                    or user.is_staff
+                    or user.is_superuser
+                ):
+
+                    response_data["detail"] = (
+                        "Your account was created, "
+                        "but sign-in is unavailable."
+                    )
+
+                    return Response(
+                        response_data,
+                        status=status.HTTP_201_CREATED,
+                        headers={
+                            "Cache-Control": "no-store"
+                        },
+                    )
+
+                # Generate JWT tokens for automatic login.
+
+                refresh = RefreshToken.for_user(user)
+
+                response_data.update({
+                    "access": str(refresh.access_token),
+
+                    "refresh": str(refresh),
+
+                    "user": UserSerializer(
+                        user,
+                        context={"request": request},
+                    ).data,
+
+                    "detail": (
+                        "Account created successfully. "
+                        "Complete your FoodKindl profile."
+                    ),
+                })
+
+                return Response(
+                    response_data,
+                    status=status.HTTP_201_CREATED,
+                    headers={
+                        "Cache-Control": "no-store"
+                    },
+                )
+
+            # ==========================================
+            # RESTAURANT PARTNER REGISTRATION
+            # ==========================================
 
             return Response(
-                response_data,
+                {
+                    "account_created": True,
+
+                    "phone_verified": profile.is_phone_verified,
+
+                    "detail": (
+                        "Account created successfully. "
+                        "Please log in to your partner dashboard."
+                    ),
+
+                    "user": UserSerializer(
+                        user,
+                        context={"request": request},
+                    ).data,
+                },
+
                 status=status.HTTP_201_CREATED,
+
+                headers={
+                    "Cache-Control": "no-store"
+                },
             )
-
-        response_data.update({
-            "email_sent": True,
-            "detail": (
-                "Your FoodKindl account was created. "
-                "Please check your inbox to verify "
-                "your email address."
-            ),
-            "user": UserSerializer(
-                user,
-                context={"request": request},
-            ).data,
-        })
-
-        return Response(
-            response_data,
-            status=status.HTTP_201_CREATED,
-        )
 
         
 
@@ -403,7 +448,9 @@ class ResendVerificationEmailView(APIView):
         if user:
             profile, _ = Profile.objects.get_or_create(user=user)
 
-            if not profile.is_email_verified:
+            # Member verification is currently optional, so the resend
+            # endpoint never sends mail to a member.
+            if profile.account_type != "member" and not profile.is_email_verified:
                 try:
                     send_verification_email(user)
                 except Exception:

@@ -78,7 +78,11 @@ export default function KindliAssistant() {
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fk-kindli-widget">
+        <div
+      className={`fk-kindli-widget ${
+        open ? "fk-kindli-open" : "fk-kindli-closed"
+      }`}
+    >
       {!open ? (
         <button
           ref={launcherRef}
@@ -197,7 +201,7 @@ export default function KindliAssistant() {
               <Link to="/safety" onClick={closeChat}>Safety Centre</Link>
             </div>
             <small>
-              Kindli answers common questions using a built-in FoodKindl FAQ.
+              Your guide to exploring FoodKindl.
             </small>
           </div>
         </section>

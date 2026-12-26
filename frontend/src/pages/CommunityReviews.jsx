@@ -92,86 +92,138 @@ export default function CommunityReviews() {
 
   // Load filtered and paginated reviews.
 
-  useEffect(() => {
+  /* ============================================================
+   LOAD COMMUNITY REVIEWS
+============================================================ */
 
-    const controller = new AbortController();
+useEffect(() => {
+  const controller = new AbortController();
 
-    async function loadReviews() {
+  let active = true;
 
-      setLoading(true);
-      setError("");
+  async function loadReviews() {
+    setLoading(true);
+    setError("");
 
-      try {
+    // Stop waiting after 15 seconds.
 
-        const response = await api.get(
-          "/testimonials/all/",
-          {
-            params: {
-              feature,
-              rating,
-              sort,
-              page,
-              page_size: 20,
-            },
-            signal: controller.signal,
-          }
-        );
+    const timer = setTimeout(() => {
+      if (!active) return;
 
-        if (controller.signal.aborted) return;
+      controller.abort();
 
-        const data = response.data;
+      setLoading(false);
 
-        const incoming = Array.isArray(data.results)
-          ? data.results
-          : [];
+      setError(
+        "Reviews are taking longer than expected. Please try again."
+      );
+    }, 15000);
 
-        setReviews((previous) => {
+    try {
+      const response = await api.get(
+        "/testimonials/all/",
+        {
+          params: {
+            feature,
+            rating,
+            sort,
+            page,
+            page_size: 20,
+          },
 
-          if (page === 1) return incoming;
+          signal: controller.signal,
 
-          const combined = [
-            ...previous,
-            ...incoming,
-          ];
-
-          return Array.from(
-            new Map(
-              combined.map((review) => [
-                review.id,
-                review,
-              ])
-            ).values()
-          );
-
-        });
-
-        setTotal(data.count ?? 0);
-        setHasMore(Boolean(data.next));
-
-      } catch (error) {
-
-        if (!controller.signal.aborted) {
-          setError(
-            "Unable to load reviews. Please try again."
-          );
-          console.error(error);
+          timeout: 15000,
         }
+      );
 
-      } finally {
-
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-
+      if (!active || controller.signal.aborted) {
+        return;
       }
 
+      const data = response.data;
+
+      // Support paginated and plain array responses.
+
+      const incoming = Array.isArray(data)
+        ? data
+        : data?.results;
+
+      if (!Array.isArray(incoming)) {
+        throw new Error("Invalid reviews response.");
+      }
+
+      // Update reviews without duplicates.
+
+      setReviews((previous) => {
+        if (page === 1) {
+          return incoming;
+        }
+
+        const combined = [
+          ...previous,
+          ...incoming,
+        ];
+
+        return Array.from(
+          new Map(
+            combined.map((review) => [
+              review.id,
+              review,
+            ])
+          ).values()
+        );
+      });
+
+      // Update total reviews.
+
+      setTotal(
+        data?.count ?? incoming.length
+      );
+
+      // Stop pagination when no more reviews exist.
+
+      setHasMore(
+        incoming.length > 0 && Boolean(data?.next)
+      );
+
+    } catch (err) {
+      if (!active || controller.signal.aborted) {
+        return;
+      }
+
+      if (err.code === "ECONNABORTED") {
+        setError(
+          "Reviews are taking longer than expected. Please try again."
+        );
+      } else {
+        setError(
+          "Unable to load reviews. Please try again."
+        );
+      }
+
+      console.error(
+        "Community reviews error:",
+        err?.response?.status || err.message
+      );
+
+    } finally {
+      clearTimeout(timer);
+
+      if (active) {
+        setLoading(false);
+      }
     }
+  }
 
-    loadReviews();
+  loadReviews();
 
-    return () => controller.abort();
+  return () => {
+    active = false;
+    controller.abort();
+  };
 
-  }, [feature, rating, sort, page, retry]);
+}, [feature, rating, sort, page, retry]);
 
   function resetFiltersPage() {
     setPage(1);

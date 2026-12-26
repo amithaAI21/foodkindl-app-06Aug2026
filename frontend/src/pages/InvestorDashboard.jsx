@@ -1,119 +1,784 @@
 import "./InvestorDashboard.css";
+
+import { useEffect, useState } from "react";
+
+import { Link } from "react-router-dom";
+
 import api from "../api";
-import InvestorCommunityMeter from "../components/InvestorCommunityMeter";
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+
 import {
-  ArrowLeft,
   ArrowRight,
   Users,
   Store,
   Activity,
-  HeartHandshake,
-  Leaf,
-  ChefHat,
+  Star,
   MapPin,
   Utensils,
+  ChefHat,
   Sparkles,
-  Flag,
+  HeartHandshake,
   Coins,
-  ShoppingBasket,
-  Ticket,
-  Building2,
-  Star,
-  Heart,
+  Flag,
+  Linkedin,
+  Mail,
   UserRound,
-  ShieldCheck,
-  Linkedin
 } from "lucide-react";
 
-const products = [[MapPin,'Food Walk','Discover local food experiences.'],[Utensils,'Dine & Connect','Meet, eat and connect.'],[ChefHat,'Cook Together','Share meals and traditions.'],[Sparkles,'AI Kitchen','Discover recipes and missing ingredients.']];
-const revenue = [[ShoppingBasket,'AI Kitchen commerce','Affiliate fees on eligible ingredient orders via grocery partners such as Instamart or Blinkit.'],[Store,'Restaurant partnerships','Member discounts and agreed fees on verified referrals.'],[Ticket,'Paid experiences','Service fees on guided food walks and cooking events.'],[Building2,'Corporate experiences','Paid team-building and employee engagement.'],[Star,'Premium & promotions','Optional memberships, sponsored listings and brand campaigns.']];
-const roadmap = [['MVP','Core experiences','Current stage'],['Bengaluru pilot','Member adoption and restaurant discounts','Next'],['Monetisation','Commerce, referrals and paid experiences','Planned'],['Expansion','Nadan marketplace and food rescue','Future']];
-const metrics = [[Users,'Registered members','registered_members'],[Store,'Registered restaurants','registered_restaurants'],[Activity,'Monthly active users','monthly_active_users']];
+/* =========================================================
+   CONFIGURATION
+========================================================= */
 
-export default function InvestorDashboard(){
- const [stats,setStats]=useState(null); const [error,setError]=useState(false); const [updated,setUpdated]=useState(null);
- useEffect(()=>{let alive=true; let controller; let busy=false; async function load(){if(busy)return;busy=true;controller=new AbortController();try{const {data:d}=await api.get("/investor/stats/",{signal:controller.signal});if(!metrics.every(([, ,k])=>Number.isSafeInteger(d[k])&&d[k]>=0))throw Error('Invalid metrics');if(alive){setStats(d);setUpdated(new Date());setError(false);}}catch(e){if(alive&&e.name!=='AbortError')setError(true);}finally{busy=false;}}load();const timer=setInterval(load,60000);return()=>{alive=false;clearInterval(timer);controller?.abort();};},[]);
- return <main className="fki">
- <header className="fki-nav"><Link to="/" className="fki-back"><ArrowLeft size={17}/> Homepage</Link><strong>FoodKindl<span> · Investor Dashboard</span></strong><nav>{[['Overview','overview'],['Market','market'],['Product','product'],['Business','business'],['Impact','impact'],['Traction','traction'],['Community','community'],['Roadmap','roadmap']].map(([t,id])=><a key={id} href={'#'+id}>{t}</a>)}</nav><Link className="fki-btn" to="/contact">Request Investor Deck <ArrowRight size={15}/></Link></header>
- <section id="overview" className="fki-hero"><div><h1>Building a more connected world <em>through food.</em></h1><p>A purpose-driven platform connecting food discovery, real-world social experiences and local food economies.</p><div className="fki-actions"><Link className="fki-btn" to="/contact">Request Pitch Deck <ArrowRight size={16}/></Link><a className="fki-outline" href="#founder">Meet the Founder</a></div></div></section>
- <section className="fki-values">{[[HeartHandshake,'Human connection','Bring people together.'],[Users,'Intergenerational inclusion','Connect across generations.'],[ShieldCheck,'Purposeful community','Encourage responsible sharing.'],[Store,'Local economic impact','Support local food businesses.']].map(([I,t,d])=><div key={t}><I/><span><b>{t}</b><small>{d}</small></span></div>)}</section>
- <div className="fki-grid">
- <div className="fki-section-intro"><span>INVESTOR OVERVIEW</span><h2>FoodKindl at a glance</h2><p>Platform traction, community feedback and our path forward.</p></div>
- <section className="fki-card fki-snapshot"><h2><Flag/> Company snapshot</h2><div className="fki-mini">{[['MVP','Product stage'],['Bengaluru','Initial target market'],['4 experiences','Core ecosystem'],['B2C + B2B','Proposed business model']].map(([t,d])=><div key={t}><b>{t}</b><small>{d}</small></div>)}</div></section>
- <section className="fki-card fki-traction" id="traction"><h2><Activity/> Live platform traction</h2><div className="fki-metrics">{metrics.map(([I,t,k])=><div key={k}><I/><strong>{stats?stats[k].toLocaleString('en-IN'):'—'}</strong><span>{t}</span></div>)}</div><small role="status">{error?(stats?'Refresh failed · showing last available figures':'Live statistics unavailable'):updated?'Updated '+updated.toLocaleString('en-IN')+' · refreshes every minute':'Loading live statistics…'}</small><small>Active members: distinct registered members active in the last 30 days.</small></section>
- <InvestorCommunityMeter />
- <section className="fki-card fki-future"><h2><Leaf/> Future scope</h2><div className="fki-item"><Leaf/><div><b>Nadan marketplace</b><small>Regional ingredients and local producers.</small></div></div><div className="fki-item"><Heart/><div><b>Food for Good</b><small>Safe surplus food donations to verified charities.</small></div></div></section><section className="fki-card fki-market" id="market"><h2><Heart/> The opportunity</h2><h3>Food is a universal way to connect.</h3><p>Address social isolation, create meaningful experiences across generations and help independent food businesses reach new customers.</p><p>Our goal is to make everyday food experiences more social and inclusive.</p></section>
- <section className="fki-card fki-product" id="product"><h2><ChefHat/> One connected ecosystem</h2><div className="fki-mini">{products.map(([I,t,d])=><div key={t}><I/><b>{t}</b><small>{d}</small></div>)}</div></section>
- <section className="fki-card fki-business" id="business"><h2><Coins/> Business model</h2><small>Proposed revenue channels · subject to agreements</small>{revenue.map(([I,t,d])=><div className="fki-item" key={t}><I/><div><b>{t}</b><small>{d}</small></div></div>)}</section>
- <section className="fki-card fki-impact" id="impact"><h2><Leaf/> Social impact & future scope</h2><div className="fki-item"><HeartHandshake/><div><b>Human connection</b><small>Reduce isolation and preserve culinary heritage.</small></div></div><div className="fki-item"><Users/><div><b>Intergenerational inclusion</b><small>Bring younger and older adults together.</small></div></div><div className="fki-item"><Heart/><div><b>Food for Good</b><small>Future safe surplus-food redistribution to orphanages and verified charities, with food safety and collection checks.</small></div></div></section>
- <section className="fki-card fki-road" id="roadmap"><h2><Flag/> Product roadmap</h2><div className="fki-steps">{roadmap.map(([t,d,s],i)=><div key={t}><span>{i+1}</span><b>{t}</b><small>{d}</small><em>{s}</em></div>)}</div></section>
- <section
-  className="fki-card fki-founder"
-  id="founder"
->
-  <h2>
-    <UserRound /> Meet the founder
-  </h2>
+const EMAIL = "foodkindl74@gmail.com";
 
-  <div className="fki-founder-profile">
+const PITCH_DECK = "/FoodKindl-Pitch.pdf";
 
-    <div className="fki-founder-photo-area">
+const REQUEST_CALL =
+  `mailto:${EMAIL}?subject=` +
+  encodeURIComponent("FoodKindl Investor Introduction") +
+  "&body=" +
+  encodeURIComponent(
+    "Hi Amitha,\n\n" +
+    "I would like to schedule a 15-minute introductory " +
+    "call to learn more about FoodKindl.\n\n" +
+    "Name:\nOrganisation:\nPreferred time:\n\nThank you."
+  );
 
-      <img
-        src="/images/amitha.webp"
-        alt="Amitha, Founder of FoodKindl"
-        className="fki-founder-photo"
-        loading="lazy"
-      />
+/* =========================================================
+   PRODUCTS
+========================================================= */
 
-      <a
-        href="https://www.linkedin.com/in/amithaelizaraju/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fki-founder-linkedin"
-      >
-        <Linkedin size={16} />
-        LinkedIn Profile
-      </a>
+const products = [
+  {
+    icon: MapPin,
+    title: "Food Walk",
+    description:
+      "Discover restaurants nearby or along your journey.",
+    link: "/food-walk",
+  },
+  {
+    icon: Utensils,
+    title: "Dine Out",
+    description:
+      "Meet like-minded people over shared meals.",
+    link: "/register",
+  },
+  {
+    icon: ChefHat,
+    title: "Cook Together",
+    description:
+      "Share recipes, cultures and cooking experiences.",
+    link: "/register",
+  },
+  {
+    icon: Sparkles,
+    title: "AI Kitchen",
+    description:
+      "Discover recipes using ingredients you have.",
+    link: "/ai-kitchen",
+  },
+];
 
-    </div>
+/* =========================================================
+   BUSINESS OVERVIEW
+========================================================= */
 
-    <div className="fki-founder-about">
+const businessCards = [
+  {
+    icon: HeartHandshake,
+    title: "The opportunity",
+    items: [
+      "Build friendships through food.",
+      "Connect people across generations.",
+      "Support local restaurants and cafés.",
+    ],
+  },
+  {
+    icon: Coins,
+    title: "Proposed revenue model",
+    items: [
+      "Restaurant referral fees.",
+      "Paid dining and cooking experiences.",
+      "Corporate events and partnerships.",
+    ],
+  },
+  {
+    icon: Flag,
+    title: "Our roadmap",
+    items: [
+      "Launch the Bengaluru community pilot.",
+      "Validate partnerships and repeat usage.",
+      "Expand based on pilot results.",
+    ],
+  },
+];
 
-      <span className="fki-founder-eyebrow">
-        THE PEOPLE BEHIND FOODKINDL
-      </span>
+/* =========================================================
+   STATISTICS
+========================================================= */
 
-      <h3>Amitha</h3>
+const metrics = [
+  {
+    icon: Users,
+    title: "Registered members",
+    key: "registered_members",
+  },
+  {
+    icon: Store,
+    title: "Restaurant partners",
+    key: "registered_restaurants",
+  },
+  {
+    icon: Activity,
+    title: "Monthly active users",
+    key: "monthly_active_users",
+  },
+  {
+    icon: Star,
+    title: "Community reviews",
+    key: "total_reviews",
+  },
+];
 
-      <strong className="fki-founder-role">
-        Founder · Technology & Product
-      </strong>
+const validCount = (value) =>
+  Number.isSafeInteger(value) && value >= 0;
 
-      <p>
-        Amitha is the founder and technology architect
-        behind FoodKindl, leading its product engineering,
-        platform development and technology strategy.
-      </p>
+/* =========================================================
+   INVESTOR DASHBOARD
+========================================================= */
 
-      <p>
-        Her vision is to leverage technology to foster
-        meaningful human connections, bridge generational
-        gaps and create an inclusive food ecosystem that
-        brings people together through food.
-      </p>
+export default function InvestorDashboard() {
 
-      <div className="fki-founder-tags">
-        <span>Product Development</span>
-        <span>Technology</span>
-        <span>Social Innovation</span>
+  const [stats, setStats] = useState({});
+
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] = useState(false);
+
+  const [updated, setUpdated] = useState(null);
+
+  const [heroFailed, setHeroFailed] = useState(false);
+
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  const [founderFailed, setFounderFailed] =
+    useState(false);
+
+  /* =========================================================
+     LIVE STATISTICS
+  ========================================================= */
+
+  useEffect(() => {
+    let alive = true;
+
+    let controller;
+
+    let busy = false;
+
+    async function loadStatistics() {
+      if (busy) return;
+
+      busy = true;
+
+      controller = new AbortController();
+
+      try {
+        const [platform, reviews] =
+          await Promise.allSettled([
+
+            api.get("/investor/stats/", {
+              signal: controller.signal,
+              timeout: 15000,
+            }),
+
+            api.get("/testimonials/stats/", {
+              signal: controller.signal,
+              timeout: 15000,
+            }),
+
+          ]);
+
+        if (!alive) return;
+
+        const platformData =
+          platform.status === "fulfilled"
+            ? platform.value.data
+            : null;
+
+        const reviewData =
+          reviews.status === "fulfilled"
+            ? reviews.value.data
+            : null;
+
+        const nextStats = {};
+
+        const platformKeys = [
+          "registered_members",
+          "registered_restaurants",
+          "monthly_active_users",
+        ];
+
+        platformKeys.forEach((key) => {
+          if (validCount(platformData?.[key])) {
+            nextStats[key] = platformData[key];
+          }
+        });
+
+        if (validCount(reviewData?.total_reviews)) {
+          nextStats.total_reviews =
+            reviewData.total_reviews;
+        }
+
+        setStats((previous) => ({
+          ...previous,
+          ...nextStats,
+        }));
+
+        const allAvailable =
+          Object.keys(nextStats).length === 4;
+
+        setError(!allAvailable);
+
+        if (allAvailable) {
+          setUpdated(new Date());
+        }
+
+      } catch (err) {
+        if (alive) {
+          setError(true);
+
+          console.error(
+            "Investor statistics error:",
+            err.message
+          );
+        }
+      } finally {
+        busy = false;
+
+        if (alive) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadStatistics();
+
+    const timer = setInterval(
+      loadStatistics,
+      60000
+    );
+
+    return () => {
+      alive = false;
+
+      clearInterval(timer);
+
+      controller?.abort();
+    };
+  }, []);
+
+  /* =========================================================
+     DASHBOARD
+  ========================================================= */
+
+  return (
+    <main className="fki">
+
+      {/* HEADER */}
+
+      <header className="fki-nav">
+
+        <div className="fki-container fki-nav-inner">
+
+          <Link
+            to="/"
+            className="fki-logo"
+            aria-label="FoodKindl homepage"
+          >
+
+            {!logoFailed ? (
+              <img
+                src="/images/icon.png"
+                alt=""
+                onError={() => setLogoFailed(true)}
+              />
+            ) : (
+              <Utensils size={29} />
+            )}
+
+            <strong>FoodKindl</strong>
+
+          </Link>
+
+          <nav aria-label="Investor navigation">
+
+            <a href="#statistics">
+              Statistics
+            </a>
+
+            <a href="#products">
+              Products
+            </a>
+
+            <a href="#business">
+              Business
+            </a>
+
+            <a href="#founder">
+              Founder
+            </a>
+
+          </nav>
+
+          <a
+            href={PITCH_DECK}
+            className="fki-btn"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View Pitch Deck
+
+            <ArrowRight size={16} />
+          </a>
+
+        </div>
+
+      </header>
+
+      <div className="fki-container">
+
+        {/* =========================================
+            HERO SECTION
+        ========================================= */}
+
+        <section className="fki-hero">
+
+          <div className="fki-hero-content">
+
+            <span className="fki-eyebrow">
+              FOODKINDL • INVESTOR OVERVIEW
+            </span>
+
+            <h1>
+              Discover food.
+              <br />
+
+              Meet people.
+              <br />
+
+              <em>Build connections.</em>
+            </h1>
+
+            <p>
+              A social food platform bringing people
+              together through food discovery, shared
+              meals and real-world experiences.
+            </p>
+
+            <div className="fki-tags">
+
+              <span>
+                <MapPin size={14} />
+                Bengaluru
+              </span>
+
+              <span>MVP Stage</span>
+
+              <span>B2C + B2B</span>
+
+            </div>
+
+            <div className="fki-actions">
+
+              <a
+                href={PITCH_DECK}
+                className="fki-btn"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View Pitch Deck
+
+                <ArrowRight size={17} />
+              </a>
+
+              <a
+                href={REQUEST_CALL}
+                className="fki-outline"
+              >
+                Request a Call
+
+                <ArrowRight size={16} />
+              </a>
+
+            </div>
+
+          </div>
+
+          <div className="fki-hero-image">
+
+            {!heroFailed ? (
+
+              <img
+                src="/images/investor-hero.webp"
+                alt="People sharing a meal together"
+                onError={() => setHeroFailed(true)}
+              />
+
+            ) : (
+
+              <div className="fki-image-fallback">
+
+                <HeartHandshake
+                  size={75}
+                  strokeWidth={1.4}
+                />
+
+                <h3>
+                  Bringing people together
+                </h3>
+
+                <p>
+                  One meal at a time.
+                </p>
+
+              </div>
+
+            )}
+
+          </div>
+
+        </section>
+
+        {/* =========================================
+            LIVE STATISTICS
+        ========================================= */}
+
+        <section
+          className="fki-stats"
+          id="statistics"
+        >
+
+          <div className="fki-section-header">
+
+            <h2>
+              FoodKindl in numbers
+            </h2>
+
+            <span
+              className={`fki-status ${
+                error || loading ? "pending" : ""
+              }`}
+              role="status"
+            >
+
+              <span className="fki-dot"></span>
+
+              {loading
+                ? "Loading"
+                : error
+                  ? "Some data unavailable"
+                  : "Live statistics"}
+
+            </span>
+
+          </div>
+
+          <div className="fki-stats-grid">
+
+            {metrics.map(
+              ({ icon: Icon, title, key }) => (
+
+                <div
+                  key={key}
+                  className="fki-stat"
+                >
+
+                  <div className="fki-stat-icon">
+
+                    <Icon size={25} />
+
+                  </div>
+
+                  <div>
+
+                    <strong>
+                      {validCount(stats[key])
+                        ? stats[key].toLocaleString("en-IN")
+                        : "—"}
+                    </strong>
+
+                    <small>
+                      {title}
+                    </small>
+
+                  </div>
+
+                </div>
+
+              )
+            )}
+
+          </div>
+
+          <div className="fki-stats-footer">
+
+            <small>
+
+              {error
+                ? "Some figures are unavailable or from the last successful refresh."
+                : updated
+                  ? `Updated ${updated.toLocaleTimeString(
+                      "en-IN",
+                      {
+                        hour: "numeric",
+                        minute: "2-digit",
+                        hour12: true,
+                        timeZone: "Asia/Kolkata",
+                      }
+                    )} IST · Refreshes every minute`
+                  : "Fetching statistics…"}
+
+            </small>
+
+            {stats.total_reviews > 0 && (
+
+              <Link to="/community-experiences">
+
+                View community reviews
+
+                <ArrowRight size={14} />
+
+              </Link>
+
+            )}
+
+          </div>
+
+        </section>
+
+        {/* =========================================
+            PRODUCTS
+        ========================================= */}
+
+        <section
+          className="fki-section"
+          id="products"
+        >
+
+          <div className="fki-section-header">
+
+            <h2>
+              Four ways to connect
+            </h2>
+
+          </div>
+
+          <div className="fki-products">
+
+            {products.map(
+              ({
+                icon: Icon,
+                title,
+                description,
+                link,
+              }) => (
+
+                <Link
+                  to={link}
+                  key={title}
+                  className="fki-product"
+                >
+
+                  <div className="fki-product-top">
+
+                    <div className="fki-icon">
+                      <Icon size={25} />
+                    </div>
+
+                    <ArrowRight size={18} />
+
+                  </div>
+
+                  <h3>
+                    {title}
+                  </h3>
+
+                  <p>
+                    {description}
+                  </p>
+
+                </Link>
+
+              )
+            )}
+
+          </div>
+
+        </section>
+
+        {/* =========================================
+            BUSINESS OVERVIEW
+        ========================================= */}
+
+        <section
+          className="fki-section"
+          id="business"
+        >
+
+          <div className="fki-section-header">
+
+            <h2>
+              Business overview
+            </h2>
+
+          </div>
+
+          <div className="fki-business-grid">
+
+            {businessCards.map(
+              ({
+                icon: Icon,
+                title,
+                items,
+              }) => (
+
+                <article
+                  key={title}
+                  className="fki-business-card"
+                >
+
+                  <h3>
+                    <Icon size={22} />
+
+                    {title}
+                  </h3>
+
+                  <ul>
+
+                    {items.map((item) => (
+
+                      <li key={item}>
+                        {item}
+                      </li>
+
+                    ))}
+
+                  </ul>
+
+                </article>
+
+              )
+            )}
+
+          </div>
+
+        </section>
+
+        {/* =========================================
+            FOUNDER
+        ========================================= */}
+
+        <section
+          className="fki-founder"
+          id="founder"
+        >
+
+          <div className="fki-founder-photo">
+
+            {!founderFailed ? (
+
+              <img
+                src="/images/amitha.webp"
+                alt="Amitha, Founder of FoodKindl"
+                loading="lazy"
+                onError={() => setFounderFailed(true)}
+              />
+
+            ) : (
+
+              <UserRound size={50} />
+
+            )}
+
+          </div>
+
+          <div className="fki-founder-content">
+
+            <span className="fki-eyebrow">
+              MEET THE FOUNDER
+            </span>
+
+            <h2>
+              Amitha
+            </h2>
+
+            <strong>
+              Founder · Technology & Product
+            </strong>
+
+            <p>
+              Amitha leads FoodKindl's product development
+              and technology strategy, with a vision to
+              bring people together across cultures and
+              generations through food.
+            </p>
+
+          </div>
+
+          <a
+            href="https://www.linkedin.com/in/amithaelizaraju/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="fki-outline"
+          >
+
+            <Linkedin size={17} />
+
+            LinkedIn
+
+          </a>
+
+        </section>
+
+        {/* =========================================
+            INVESTOR CONTACT
+        ========================================= */}
+
+        <footer className="fki-footer">
+
+          <div>
+
+            <h2>
+              Interested in FoodKindl?
+            </h2>
+
+            <a
+              href={`mailto:${EMAIL}`}
+              className="fki-email"
+            >
+              <Mail size={16} />
+
+              {EMAIL}
+            </a>
+
+          </div>
+
+          <div className="fki-actions">
+
+            <a
+              href={REQUEST_CALL}
+              className="fki-btn"
+            >
+              Request a 15-minute Call
+
+              <ArrowRight size={17} />
+            </a>
+
+          </div>
+
+        </footer>
+
       </div>
 
-    </div>
-  </div>
-</section>
- </div><footer className="fki-footer"><strong>FoodKindl.</strong><span>Invest in a more connected future.</span><Link className="fki-btn" to="/contact">Request Investor Deck <ArrowRight size={15}/></Link></footer>
- </main>;
+    </main>
+  );
 }

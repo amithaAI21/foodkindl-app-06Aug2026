@@ -174,10 +174,10 @@ export default function RestaurantRegister() {
 
       // Signup doesn't issue login tokens; verify email and log in first.
       // The login page should route authenticated partners to /partner/dashboard.
-      navigate("/login", {
+       navigate("/login", {
         replace: true,
         state: {
-          message: "Partner account created. Verify your email, then log in.",
+          message: "Partner account created successfully. Please log in.",
         },
       });
     } catch (err) {

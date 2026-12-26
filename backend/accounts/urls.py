@@ -12,11 +12,9 @@ from .views import (
     MeView,
     ProfileUpdateView,
     RegisterView,
-    ResendVerificationEmailView,
     ResetPasswordView,
     SessionContextView,
     UnblockMemberView,
-    VerificationStatusView,
     VerifyEmailView,
 )
 
@@ -33,21 +31,21 @@ urlpatterns = [
     path("reset-password/", ResetPasswordView.as_view(), name="reset-password"),
 
     # Email verification
-    path(
-        "verify-email/<str:token>/",
-        VerifyEmailView.as_view(),
-        name="verify-email",
-    ),
-    path(
-        "email/verification/resend/",
-        ResendVerificationEmailView.as_view(),
-        name="resend-verification-email",
-    ),
-    path(
-        "verification-status/",
-        VerificationStatusView.as_view(),
-        name="verification-status",
-    ),
+    # path(
+    #     "verify-email/<str:token>/",
+    #     VerifyEmailView.as_view(),
+    #     name="verify-email",
+    # ),
+    # path(
+    #     "email/verification/resend/",
+    #     ResendVerificationEmailView.as_view(),
+    #     name="resend-verification-email",
+    # ),
+    # path(
+    #     "verification-status/",
+    #     VerificationStatusView.as_view(),
+    #     name="verification-status",
+    # ),
 
     # Profiles and people
     path("profile/", ProfileUpdateView.as_view(), name="profile"),

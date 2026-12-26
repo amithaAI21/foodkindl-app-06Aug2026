@@ -1773,13 +1773,13 @@ export default function LandingPage() {
   useEffect(() => {
     let mounted = true;
     const controllers = new Set();
-    const backend = (import.meta.env.VITE_BACKEND_URL?.trim() ||
-      (import.meta.env.DEV ? "http://127.0.0.1:8000" : "https://foodkindl-25aug-uns4.onrender.com"))
-      .replace(/\/+$/, "").replace(/\/api$/i, "");
-    const endpoints = [
-      [import.meta.env.VITE_HOMEPAGE_VIDEO_API_URL || `${backend}/api/website/homepage-video/`, "homepage"],
-      [import.meta.env.VITE_LEARN_SHARE_API_URL || `${backend}/api/website/learn-share/`, "learn"],
-    ];
+    const backend = (
+  import.meta.env.VITE_BACKEND_URL?.trim() ||
+  "https://foodkindl-25aug-uns4.onrender.com"
+)
+.replace(/\/+$/, "")
+.replace(/\/api$/i, "");
+ 
     let busy = false;
     async function loadMedia() {
       if (busy || document.hidden) return;

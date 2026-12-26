@@ -243,3 +243,308 @@
 @media (prefers-reduced-motion: reduce) {
   .fk-kindli-widget .fk-kindli-launcher { transition: none; }
 }
+
+
+/* ============================================================
+   KINDLI FLOATING POSITION
+   RESERVE SPACE FOR NETLIFY BADGE
+============================================================ */
+
+.fk-kindli-widget {
+  --kindli-bottom: 85px;
+  --kindli-right: 24px;
+
+  position: fixed !important;
+
+  bottom: calc(
+    var(--kindli-bottom) +
+    env(safe-area-inset-bottom, 0px)
+  ) !important;
+
+  right: var(--kindli-right) !important;
+
+  top: auto !important;
+  left: auto !important;
+
+  z-index: 9999;
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+
+  width: fit-content;
+  height: auto;
+
+  max-width: calc(100vw - 32px);
+
+  pointer-events: none;
+}
+
+
+/* ============================================================
+   KINDLI LAUNCHER
+============================================================ */
+
+.fk-kindli-widget .fk-kindli-launcher {
+  position: relative !important;
+
+  inset: auto !important;
+
+  width: 64px;
+  height: 64px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+  margin: 0;
+
+  background: #241209;
+
+  border: 2px solid #ff873e;
+  border-radius: 50%;
+
+  cursor: pointer;
+
+  pointer-events: auto;
+
+  overflow: hidden;
+
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    0 0 16px rgba(255, 135, 62, 0.18);
+
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.fk-kindli-widget .fk-kindli-launcher img {
+  width: 58px;
+  height: 58px;
+
+  object-fit: contain;
+
+  border-radius: 50%;
+
+  display: block;
+}
+
+.fk-kindli-widget .fk-kindli-launcher:hover {
+  transform: translateY(-4px);
+
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.4),
+    0 0 20px rgba(255, 135, 62, 0.35);
+}
+
+.fk-kindli-widget .fk-kindli-launcher:active {
+  transform: scale(0.96);
+}
+
+
+/* ============================================================
+   KINDLI CHAT PANEL
+============================================================ */
+
+.fk-kindli-widget .fk-kindli-panel {
+  position: relative !important;
+
+  inset: auto !important;
+
+  width: min(390px, calc(100vw - 32px));
+
+  height: min(580px, calc(100dvh - 120px));
+
+  max-height: calc(
+    100dvh -
+    var(--kindli-bottom) -
+    24px -
+    env(safe-area-inset-bottom, 0px)
+  );
+
+  min-height: 0;
+
+  margin: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  background: #20120c;
+
+  border: 1px solid #805037;
+  border-radius: 20px;
+
+  overflow: hidden;
+
+  pointer-events: auto;
+
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+
+/* ============================================================
+   CHAT SCROLLING
+============================================================ */
+
+.fk-kindli-widget .fk-kindli-messages {
+  flex: 1;
+
+  min-height: 0;
+
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  overscroll-behavior: contain;
+
+  -webkit-overflow-scrolling: touch;
+}
+
+.fk-kindli-widget .fk-kindli-header,
+.fk-kindli-widget .fk-kindli-form,
+.fk-kindli-widget .fk-kindli-footer {
+  flex-shrink: 0;
+}
+
+.fk-kindli-widget .fk-kindli-suggestions {
+  flex-shrink: 1;
+
+  max-height: 130px;
+
+  overflow-y: auto;
+
+  min-height: 0;
+}
+
+
+/* ============================================================
+   TABLET
+============================================================ */
+
+@media (max-width: 1024px) {
+
+  .fk-kindli-widget {
+    --kindli-bottom: 85px;
+    --kindli-right: 20px;
+  }
+
+  .fk-kindli-widget .fk-kindli-launcher {
+    width: 60px;
+    height: 60px;
+  }
+
+  .fk-kindli-widget .fk-kindli-launcher img {
+    width: 54px;
+    height: 54px;
+  }
+
+}
+
+
+/* ============================================================
+   MOBILE
+============================================================ */
+
+@media (max-width: 768px) {
+
+  .fk-kindli-widget {
+    --kindli-bottom: 90px;
+    --kindli-right: 16px;
+  }
+
+  .fk-kindli-widget .fk-kindli-launcher {
+    width: 56px;
+    height: 56px;
+  }
+
+  .fk-kindli-widget .fk-kindli-launcher img {
+    width: 50px;
+    height: 50px;
+  }
+
+  .fk-kindli-widget .fk-kindli-panel {
+    width: min(380px, calc(100vw - 32px));
+
+    border-radius: 18px;
+  }
+
+  .fk-kindli-widget .fk-kindli-form input {
+    font-size: 16px;
+  }
+
+}
+
+
+/* ============================================================
+   SMALL MOBILE DEVICES
+============================================================ */
+
+@media (max-width: 480px) {
+
+  .fk-kindli-widget {
+    --kindli-bottom: 85px;
+    --kindli-right: 12px;
+
+    max-width: calc(100vw - 24px);
+  }
+
+  .fk-kindli-widget .fk-kindli-panel {
+    width: calc(100vw - 24px);
+  }
+
+  .fk-kindli-widget .fk-kindli-launcher {
+    width: 54px;
+    height: 54px;
+  }
+
+  .fk-kindli-widget .fk-kindli-launcher img {
+    width: 48px;
+    height: 48px;
+  }
+
+}
+
+
+/* ============================================================
+   SMALL HEIGHT AND LANDSCAPE MODE
+============================================================ */
+
+@media (max-height: 600px) {
+
+  .fk-kindli-widget .fk-kindli-suggestions {
+    max-height: 65px;
+  }
+
+  .fk-kindli-widget .fk-kindli-footer small {
+    display: none;
+  }
+
+  .fk-kindli-widget .fk-kindli-panel {
+    overflow-y: auto;
+  }
+
+}
+
+
+/* ============================================================
+   ACCESSIBILITY
+============================================================ */
+
+.fk-kindli-widget button:focus-visible,
+.fk-kindli-widget a:focus-visible {
+  outline: 2px solid #ff873e;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .fk-kindli-widget *,
+  .fk-kindli-widget *::before,
+  .fk-kindli-widget *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+}

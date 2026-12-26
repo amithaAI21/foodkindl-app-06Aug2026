@@ -1,1 +1,8 @@
 /*    /index.html    200
+
+/pricing          /404.html    404
+/team             /404.html    404
+/blog             /404.html    404
+/how-it-works     /404.html    404
+
+/*                /index.html  200
