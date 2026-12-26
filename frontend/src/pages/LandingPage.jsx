@@ -728,7 +728,7 @@ export default function LandingPage() {
             title: "Dine & Connect",
             subtitle: "Meet over a shared meal",
             icon: Utensils,
-            image: "images/dineout1.webp",
+            image: "/images/dineout1.webp",
             kind: "dine",
             visual: "dine",
             path: "/dine-out",
