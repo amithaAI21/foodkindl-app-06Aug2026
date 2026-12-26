@@ -64,6 +64,7 @@ const EXPERIENCES = [
    HOW FOODKINDL WORKS
 ============================================================ */
 
+
 const HOW_STEPS = [
   {
     number: "01",
@@ -72,7 +73,6 @@ const HOW_STEPS = [
     title: "Discover",
     text: "Explore food experiences, local flavours and people who share your interests.",
   },
-
   {
     number: "02",
     image: "/images/how-connect.webp",
@@ -80,7 +80,6 @@ const HOW_STEPS = [
     title: "Connect",
     text: "Join or host a cooking or dining experience with like-minded people.",
   },
-
   {
     number: "03",
     image: "/images/how-experience-belong.webp",
@@ -89,6 +88,7 @@ const HOW_STEPS = [
     text: "Share meals, exchange stories and build meaningful connections across generations.",
   },
 ];
+
 
 
 /* ============================================================
