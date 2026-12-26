@@ -892,17 +892,18 @@ export default function LandingPage() {
               >
 
                 <div className="fk-new-how-media">
-
-                  <img
-                    src={image}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    width={960}
-                    height={540}
-                  />
-
-                </div>
+              <img
+                src={image}
+                alt={title}
+                width={960}
+                height={540}
+                loading="eager"
+                decoding="async"
+                onError={(e) => {
+                  console.error("Failed image:", image);
+                }}
+              />
+            </div>
 
                 <div className="fk-new-how-copy">
 
