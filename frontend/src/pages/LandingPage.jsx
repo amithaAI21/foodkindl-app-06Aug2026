@@ -33,6 +33,7 @@ import "../styles/CommunityValues.css";
 import "../styles/FoodKindlFooter.css";
 import KindliAssistant from "../components/KindliAssistant";
 import CommunityExperiences from "../components/CommunityExperiences";
+import dineOutImage from "../assests/dineout1.webp";
 
 /*
   Social Dining styles are included below.
@@ -728,7 +729,7 @@ export default function LandingPage() {
             title: "Dine & Connect",
             subtitle: "Meet over a shared meal",
             icon: Utensils,
-            image: "/images/dineout1.webp",
+            image: dineOutImage,
             kind: "dine",
             visual: "dine",
             path: "/dine-out",
