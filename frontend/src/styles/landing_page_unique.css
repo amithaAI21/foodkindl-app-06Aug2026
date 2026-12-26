@@ -2929,7 +2929,7 @@
   inset: 0;
   background:
     linear-gradient(90deg, #050505 0%, rgba(5,5,5,.82) 31%, rgba(5,5,5,.24) 52%, #050505 100%),
-    url("/images/landing/hero-connect.png") center / cover no-repeat;
+    url("/images/hero-connect.webp") center / cover no-repeat;
   opacity: .48;
   pointer-events: none;
 }
@@ -3845,7 +3845,7 @@ html[data-page-hidden="true"] *::after {
       rgba(5, 4, 3, .30) 45%,
       rgba(5, 4, 3, .78) 56%,
       #080604 69%),
-    url("/images/landing/hero-connect.png") 18% center / 58% 100% no-repeat;
+    url("/images/hero-connect.webp") 18% center / 58% 100% no-repeat;
 }
 
 .fk-hero::after {
@@ -3957,7 +3957,7 @@ html[data-page-hidden="true"] *::after {
   .fk-hero::before {
     background:
       linear-gradient(90deg, rgba(5,4,3,.92), rgba(5,4,3,.64)),
-      url("/images/landing/hero-connect.png") center / cover no-repeat;
+      url("/images/hero-connect.webp") center / cover no-repeat;
   }
 
   .fk-hero-inner {
