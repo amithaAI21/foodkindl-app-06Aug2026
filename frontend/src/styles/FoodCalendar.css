@@ -179,3 +179,23 @@
 @media (prefers-reduced-motion: reduce) {
   .fk-calendar-v2 *, .fk-calendar-v2 *::before, .fk-calendar-v2 *::after { animation: none !important; transition: none !important; }
 }
+
+
+.fkc-back-wrapper {
+  margin-bottom: 18px;
+}
+
+.fkc-back-dashboard {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b422c;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.fkc-back-dashboard:hover {
+  color: #a56b42;
+}

@@ -1,5 +1,5 @@
 from rest_framework import serializers
-
+from .restaurant_location_serializers import RestaurantLocationSaveMixin
 from .models import Restaurant, RestaurantImage
 
 
@@ -15,7 +15,10 @@ class PartnerRestaurantImageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class RestaurantPartnerSerializer(serializers.ModelSerializer):
+class RestaurantPartnerSerializer(
+    RestaurantLocationSaveMixin,
+    serializers.ModelSerializer,
+):
     images = serializers.SerializerMethodField()
 
     class Meta:

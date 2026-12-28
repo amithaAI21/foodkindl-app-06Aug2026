@@ -2,8 +2,13 @@ import { resolveOrigin } from "./origin.mjs";
 import { hasAxis, officeName, validAxis } from "./office.mjs";
 import React, { useEffect, useState, useRef } from "react";
 import { Mic, Send, Sparkles } from "lucide-react";
-import { call, errorText, navigate, mapsLink } from "./service";
-import { Select, share, price, Photo } from "./Shared";
+import { errorText, navigate, mapsLink } from "./service";
+import { call } from "./partnerService";
+import { number, partnerOpenAt } from "./partnerLogic";
+import {
+  PartnerBadge, PartnerPhoto, PartnerMenuLine, PartnerMenuPreview,
+} from "./PartnerCards";
+import { Select, share, price } from "./Shared";
 import {
   clock,
   mins,
@@ -20,6 +25,16 @@ import {
 import LocationField from "./LocationField.jsx";
 import WalkMap, { maps } from "./WalkMaps.jsx";
 import "./route-design.css";
+// Partner restaurants publish their daily schedule through the public menu API.
+// Evaluate opening hours at the planned arrival, not the current search time.
+function opensAt(place, timestamp) {
+  if (place.is_foodkindl_partner === true) {
+    const partnerStatus = partnerOpenAt(place, timestamp);
+    if (partnerStatus !== null) return partnerStatus;
+  }
+  return atTime(place.periods, timestamp);
+}
+
 const now = new Date();
 const blank = (time, meal = mealAt(time)) => ({
   meal,
@@ -29,7 +44,7 @@ const blank = (time, meal = mealAt(time)) => ({
 });
 const initial = clock(now.getHours() * 60 + now.getMinutes());
 const prompts = [
-  "I need to reach office by 9 AM on Goplan Global Axix. Find breakfast under ₹200. by car",
+  "I need to reach office by 9 AM on Goplan Global Axis. Find breakfast under ₹200. by car",
   "Plan a three-stop food walk under ₹500.",
   "Find Kerala meals and coffee on my way to Whitefield.",
 ];
@@ -155,6 +170,7 @@ export default function Planner({ save, active }) {
     [message, note] = useState(""),
     [pending, busy] = useState(false);
   const [cheap, setCheap] = useState(false);
+  const [partnersOnly, setPartnersOnly] = useState(false);
   const [revision, bump] = useState(0);
   const [preview, setPreview] = useState(null);
   const [view, setView] = useState("all");
@@ -164,8 +180,8 @@ export default function Planner({ save, active }) {
   useEffect(() => () => ctrl.current?.abort(), []);
   const chosen = rows.filter((x) => x.place),
     places = chosen.map((x) => x.place);
-  const total = places.reduce((a, p) => a + (p.cost || 0), 0),
-    unknown = places.some((p) => !p.cost);
+  const total = places.reduce((a, p) => a + (number(p.cost) ?? 0), 0),
+    unknown = places.some((p) => number(p.cost) == null);
   const start = mins(trip.leave),
     deadline = trip.by
       ? mins(trip.by) + (mins(trip.by) < start ? 1440 : 0)
@@ -419,7 +435,16 @@ export default function Planner({ save, active }) {
       end: endpoint || resolveArea(config.end),
       travel_mode: config.mode,
       departure: departure(config.leave).toISOString(),
-      stops: list.filter((x) => x.place).map((x) => x.place),
+      // Do not send full menus/photos in the route calculation request.
+      // Keep the stop ID, place_id, coordinates and existing route fields intact.
+      stops: list.filter((x) => x.place).map((x) => {
+        const {
+          menu_items, matching_menu_items, matched_dish,
+          partner_image_url, partner_restaurant_image_url,
+          ...stop
+        } = x.place;
+        return stop;
+      }),
     };
     const r = await call("plan", args, signal);
     signal.throwIfAborted();
@@ -452,6 +477,7 @@ export default function Planner({ save, active }) {
     signal,
     warning = "",
     alternative = false,
+    partnerFilter = partnersOnly,
   ) {
     signal.throwIfAborted();
     select(null);
@@ -485,12 +511,31 @@ export default function Planner({ save, active }) {
     const selected = new Set(
       stopsSoFar.filter((_, j) => j !== i).map((x) => x.place?.id),
     );
+    const selectedPartnerIds = new Set(
+      stopsSoFar.filter((_, j) => j !== i)
+        .map(x => x.place?.partner_id)
+        .filter(id => id != null)
+        .map(String)
+    );
+    const remainingBudget = Math.max(0, Number(trip.budget) -
+      stopsSoFar.filter((x, j) => j !== i && x.place)
+        .reduce((sum, x) => sum + (number(x.place.cost) ?? 0), 0));
     const line = slim(b.line);
     const found = new Map();
+    const foundPartners = new Set();
     let partial = false;
+    let partnerPartial = false;
+    // Sample the eligible stretch, including its ends for longer routes.
+    // Use a maximum of four searches to respect the existing API limits.
     const samples = [ratio];
-    if (trip.end && (after - prev) * b.km > 18)
-      samples.push(after, prev + (ratio - prev) * 0.5);
+    if (trip.end && (after - prev) * b.km > 18) {
+      for (const fraction of [0.1, 0.5, 0.9]) {
+        const candidate = prev + (after - prev) * fraction;
+        if (!samples.some(value => Math.abs(value - candidate) < 0.02)) {
+          samples.push(candidate);
+        }
+      }
+    }
     for (const f of samples) {
       const r = await call(
         "find",
@@ -500,12 +545,16 @@ export default function Planner({ save, active }) {
           diet: trip.diet,
           radius: trip.end ? 10 : 3,
           line,
+          // Client-only adapter metadata. The ordinary Find API is unchanged.
+          routeSearch: true,
+          partnerBudget: remainingBudget,
         },
         signal,
       );
       signal.throwIfAborted();
       partial ||= r.partial;
-      for (const place of r.places) {
+      partnerPartial ||= r.partner_partial;
+      for (const place of (r.places || [])) {
         if (trip.rating > 0 && !(place.rating >= trip.rating)) continue;
         if (trip.kind && place.kind !== trip.kind) continue;
         if (trip.diet === "veg" && place.veg === false) continue;
@@ -515,8 +564,8 @@ export default function Planner({ save, active }) {
           stopsSoFar.slice(0, i).reduce((n, x) => n + Number(x.stay), 0);
         if (
           trip.hours &&
-          atTime(
-            place.periods,
+          opensAt(
+            place,
             departure(trip.leave).getTime() + (projected - start) * 60000,
           ) !== true
         )
@@ -529,19 +578,26 @@ export default function Planner({ save, active }) {
           place.kind !== "Restaurant"
         )
           continue;
-        if (selected.has(place.id) || found.has(place.id)) continue;
+        const partnerKey = place.partner_id != null ? String(place.partner_id) : null;
+        if (selected.has(place.id) || found.has(place.id) ||
+            (partnerKey && (selectedPartnerIds.has(partnerKey) || foundPartners.has(partnerKey)))) continue;
         if (
           trip.end &&
           line.length > 1 &&
-          (place.progress < prev || place.progress > after)
+          (number(place.progress) == null || place.progress < prev || place.progress > after)
         )
           continue;
         found.set(place.id, place);
+        if (partnerKey) foundPartners.add(partnerKey);
       }
-      if (found.size >= 5) break;
+      // Ordinary Google results must not terminate the partner search early.
+      // In mixed mode scan all configured samples; in partner-only mode five
+      // distinct partners are enough for the first page.
+      if (partnerFilter && foundPartners.size >= 5) break;
     }
     const list = Array.from(found.values()).sort(
-      (a, b) => Math.abs(a.progress - ratio) - Math.abs(b.progress - ratio),
+      (a, b) => Math.abs((number(a.progress) ?? ratio) - ratio) -
+        Math.abs((number(b.progress) ?? ratio) - ratio),
     );
     bump((n) => n + 1);
     setPage(0);
@@ -554,7 +610,8 @@ export default function Planner({ save, active }) {
         ?.scrollIntoView({ block: "start" }),
     );
     note(
-      [warning, partial ? "Some matches could not be loaded." : ""]
+      [warning, partnerPartial ? "Some FoodKindl partner matches could not be loaded." :
+        partial ? "Some matches could not be loaded." : ""]
         .filter(Boolean)
         .join(" "),
     );
@@ -585,12 +642,12 @@ export default function Planner({ save, active }) {
         );
       if (trip.end && trip.extra && r.minutes - b.minutes > +trip.extra)
         alerts.push("Detour exceeds your limit.");
-      if (stops.reduce((a, x) => a + (x.place.cost || 0), 0) > +trip.budget)
+      if (stops.reduce((a, x) => a + (number(x.place.cost) ?? 0), 0) > +trip.budget)
         alerts.push("Estimated spend exceeds budget.");
       stops.forEach((x, j) => {
         const arrival = next.eta[j];
-        const opened = atTime(
-          x.place.periods,
+        const opened = opensAt(
+          x.place,
           departure(trip.leave).getTime() + (arrival - start) * 60000,
         );
         if (opened === false)
@@ -635,7 +692,10 @@ export default function Planner({ save, active }) {
   }
   const open = rows.findIndex((x) => !x.place);
   const matches =
-    results?.rows.filter((p) => !cheap || (p.cost > 0 && p.cost < 200)) || [];
+    results?.rows.filter((p) =>
+      (!partnersOnly || p.is_foodkindl_partner === true) &&
+      (!cheap || (number(p.cost) != null && Number(p.cost) <= 200))
+    ) || [];
   const area = matches.slice(page * 5, page * 5 + 5);
   const current = route || base;
   const pins = rows.flatMap((x, j) =>
@@ -743,11 +803,15 @@ export default function Planner({ save, active }) {
         </small>
       )}
       {focus && (
-        <p>
-          <a href={mapsLink(focus)} target="_blank" rel="noreferrer">
-            {focus.name} · {focus.address} ↗
-          </a>
-        </p>
+        <div>
+          <p>
+            <a href={mapsLink(focus)} target="_blank" rel="noreferrer">
+              {focus.name} · {focus.address} ↗
+            </a>
+          </p>
+          <PartnerBadge p={focus} />
+          <PartnerMenuPreview p={focus} key={focus.id} />
+        </div>
       )}
     </div>
   );
@@ -756,6 +820,17 @@ export default function Planner({ save, active }) {
     go("options");
     mapRef.current?.scrollIntoView({ block: "nearest" });
   }
+  function togglePartnersOnly(checked) {
+    setPartnersOnly(checked);
+    if (!results) return;
+    changePage(0);
+    // Earlier searches may have stopped sampling after five ordinary places.
+    // Refresh when switching to partner-only to consider the other samples.
+    if (checked && base && !pending) {
+      task(signal => loadOptions(results.i, rows, base, signal, "", results.alternative, true));
+    }
+  }
+
   const quick = results && (
     <div className="fkQuick">
       <button
@@ -884,8 +959,17 @@ export default function Planner({ save, active }) {
             />{" "}
             Open at arrival
           </label>
+          <label>
+            <input type="checkbox" checked={partnersOnly} disabled={pending}
+              onChange={(e) => togglePartnersOnly(e.target.checked)} />{" "}
+            FoodKindl partners only
+          </label>
+          <small style={{ color: "#a5d7a3" }}>
+           Immediate table reservations at FoodKindl Partner restaurants
+          </small>
           <button
-            onClick={() =>
+            onClick={() => {
+              setPartnersOnly(false);
               adjust({
                 ...trip,
                 budget: 1000,
@@ -894,8 +978,8 @@ export default function Planner({ save, active }) {
                 kind: "",
                 rating: 0,
                 hours: false,
-              })
-            }
+              });
+            }}
           >
             Reset filters
           </button>
@@ -932,6 +1016,10 @@ export default function Planner({ save, active }) {
                   </button>
                 ))}
               </div>
+              <button type="button" disabled={pending} aria-pressed={partnersOnly}
+                onClick={() => togglePartnersOnly(!partnersOnly)}>
+                {partnersOnly ? "FoodKindl partners only · Clear" : "FoodKindl partners · Immediate table reservations"}
+              </button>
               {cheap && (
                 <button
                   onClick={() => {
@@ -944,8 +1032,9 @@ export default function Planner({ save, active }) {
               )}
               {!area.length && (
                 <p>
-                  No matches for this stretch. Try another category or change
-                  the dish.
+                  {partnersOnly
+                    ? "No matching FoodKindl partners on this stretch. Try another dish or show all restaurants."
+                    : "No matches for this stretch. Try another category or change the dish."}
                 </p>
               )}
               {area.map((p, i) => (
@@ -953,14 +1042,17 @@ export default function Planner({ save, active }) {
                   className={"fkOption " + (p.id === focus?.id ? "chosen" : "")}
                   key={p.id}
                 >
-                  <Photo p={p} />
+                  <PartnerPhoto p={p} key={p.id + (p.partner_image_url || "")} />
                   <button className="fkName" onClick={() => pick(p)}>
                     <strong>
-                      {i + 1}. {p.name}
+                      {page * 5 + i + 1}. {p.name}
                     </strong>
+                    <PartnerBadge p={p} />
+                    <PartnerMenuLine p={p} />
                     <small>
                       {p.kind} · ★ {p.rating ?? "—"}{" "}
-                      {p.count ? "(" + p.count + ")" : ""} · {price(p)}
+                      {p.count ? "(" + p.count + ")" : ""}
+                      {p.cost_source !== "dish" ? " · " + price(p) : ""}
                     </small>
                     {p.credits?.map((c, k) => (
                       <small key={k}>{c.provider}</small>
@@ -992,7 +1084,7 @@ export default function Planner({ save, active }) {
                 </div>
               ))}
               <div className="wrow pages">
-                <small>Google Maps</small>
+                <small>Google Maps{area.some(p => p.is_foodkindl_partner) ? " · FoodKindl partners" : ""}</small>
                 {matches.length > 5 && (
                   <>
                     <button
@@ -1071,11 +1163,13 @@ export default function Planner({ save, active }) {
             </div>
             {x.place && (
               <div className="wrow">
-                <Photo p={x.place} />
+                <PartnerPhoto p={x.place} key={x.place.id + (x.place.partner_image_url || "")} />
                 <a target="_blank" rel="noreferrer" href={mapsLink(x.place)}>
                   {x.place.name} ↗
                 </a>
-                {price(x.place)}{" "}
+                <PartnerBadge p={x.place} />
+                <PartnerMenuLine p={x.place} />
+                {x.place.cost_source !== "dish" && price(x.place)}{" "}
                 {times && " · ETA " + label(times.eta[chosen.indexOf(x)])}
               </div>
             )}
@@ -1214,6 +1308,8 @@ export default function Planner({ save, active }) {
                     {i + 1}.{" "}
                     {x.place
                       ? x.place.name +
+                        (x.place.is_foodkindl_partner ? " · FoodKindl Partner · Immediate table reservations" : "") +
+                        (x.place.matched_dish?.name ? " · " + x.place.matched_dish.name : "") +
                         " · " +
                         label(times.eta[chosen.indexOf(x)]) +
                         " · " +
@@ -1229,6 +1325,11 @@ export default function Planner({ save, active }) {
                   {unknown ? " + unknown prices" : ""} / ₹{trip.budget} per
                   person
                 </p>
+                {places.some(p => p.is_foodkindl_partner === true) && (
+                  <small style={{ color: "#a5d7a3" }}>
+                    5% partner offer. Estimated spend shown before discount.
+                  </small>
+                )}
                 {open >= 0 && (
                   <p>
                     Some stops are pending. Navigation includes selected places

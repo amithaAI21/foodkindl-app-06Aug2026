@@ -18,11 +18,11 @@ logger = logging.getLogger(__name__)
 # ============================================================
 
 ORS_GEOCODE_SEARCH_URL = (
-    "https://api.openrouteservice.org/geocode/search"
+    "https://api.heigit.org/pelias/v1/search"
 )
 
 ORS_GEOCODE_AUTOCOMPLETE_URL = (
-    "https://api.openrouteservice.org/geocode/autocomplete"
+    "https://api.heigit.org/pelias/v1/autocomplete"
 )
 
 

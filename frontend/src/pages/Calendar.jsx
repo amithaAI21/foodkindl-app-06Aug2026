@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
   CalendarDays,
@@ -18,6 +18,7 @@ import {
   Utensils,
   UsersRound,
   X,
+  ArrowLeft,
 } from "lucide-react";
 
 import api from "../api";
@@ -29,6 +30,7 @@ const DINE_OUT_ENDPOINT = "/dineout/dine-outs/";
 /* =========================================================
    API HELPERS
 ========================================================= */
+
 
 function extractResults(response) {
   const data = response?.data;
@@ -405,20 +407,41 @@ export default function Calendar() {
     };
   }, [selectedEvent]);
 
-  return (
-    <main className="fk-calendar-v2">
-      <div className="fkc-wrap">
-        <header className="fkc-page-header">
-          <div>
-            <p className="fkc-kicker">FOODKINDL PLANNER</p>
-            <h1>Your food calendar</h1>
-            <p className="fkc-intro">Keep track of the meals and moments you’ll share.</p>
-          </div>
-          <button type="button" className="fkc-secondary fkc-refresh" onClick={loadCalendarEvents} disabled={loading}>
-            <RefreshCw size={17} className={loading ? "fkc-spinning" : ""} aria-hidden="true" />
-            {loading ? "Refreshing…" : "Refresh"}
-          </button>
-        </header>
+ return (
+  <main className="fk-calendar-v2">
+    <div className="fkc-wrap">
+
+      {/* Back to Dashboard */}
+      <div className="fkc-back-wrapper">
+        <Link to="/dashboard" className="fkc-back-dashboard">
+          <ArrowLeft size={17} />
+          Back to Dashboard
+        </Link>
+      </div>
+
+      <header className="fkc-page-header">
+        <div>
+          <p className="fkc-kicker">FOODKINDL PLANNER</p>
+          <h1>Your food calendar</h1>
+          <p className="fkc-intro">
+            Keep track of the meals and moments you’ll share.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="fkc-secondary fkc-refresh"
+          onClick={loadCalendarEvents}
+          disabled={loading}
+        >
+          <RefreshCw
+            size={17}
+            className={loading ? "fkc-spinning" : ""}
+            aria-hidden="true"
+          />
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </header>
 
         {error && <p className="fkc-alert" role="alert">{error}</p>}
 

@@ -6,10 +6,16 @@ from community.views import reverse_geocode
 from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
-
+from invites.restaurant_location_views import PartnerRestaurantLocationPreviewView
 
 urlpatterns = [
 
+    path(
+    "api/partner/restaurants/location-preview/",
+    PartnerRestaurantLocationPreviewView.as_view(),
+    name="partner-restaurant-location-preview",
+),
+    
     path(
         "admin/",
         admin.site.urls,

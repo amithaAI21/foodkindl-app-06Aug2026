@@ -15,10 +15,18 @@ import {
 } from "lucide-react";
 
 import {
-  call,
   errorText,
   mapsLink,
 } from "./service";
+import { call } from "./partnerService";
+import { point, number } from "./partnerLogic";
+import {
+  PartnerBadge,
+  PartnerPhoto,
+  PartnerMenuLine,
+  PartnerMenuPreview,
+  PartnerResults,
+} from "./PartnerCards";
 
 import WalkMap from "./WalkMaps";
 import WalkLoader from "./WalkLoader";
@@ -27,7 +35,6 @@ import Planner from "./Planner.jsx";
 import "./walk.css";
 
 import {
-  Photo,
   Select,
   GPS,
   Results,
@@ -49,11 +56,13 @@ function Preview({ p, save }) {
 
       <div className="wrow">
 
-        <Photo p={p} />
+        <PartnerPhoto p={p} key={p.id + (p.partner_image_url || "")} />
 
         <div className="grow">
 
           <h2>{p.name}</h2>
+          <PartnerBadge p={p} />
+          <PartnerMenuLine p={p} />
 
           <p>
             {p.opened == null
@@ -61,8 +70,19 @@ function Preview({ p, save }) {
               : p.opened
               ? "Open now"
               : "Closed now"}{" "}
-            · {p.km} km · {price(p)}
+            {number(p.km) != null ? ` · ${Number(p.km).toFixed(1)} km` : ""}
+            {p.cost_source !== "dish" ? ` · ${price(p)}` : ""}
           </p>
+
+                    {p.is_foodkindl_partner && p.opening_hours && (
+            <p style={{
+              color: "#e9b98f",
+              fontSize: "14px",
+              margin: "6px 0"
+            }}>
+              {p.opening_hours}
+            </p>
+          )}
 
           <small>{p.address}</small>
 
@@ -71,8 +91,12 @@ function Preview({ p, save }) {
       </div>
 
 
+      {/* FoodKindl partner's own menu, without Google details lookups. */}
+      <PartnerMenuPreview p={p} />
+
       {/* RESTAURANT DETAILS */}
 
+      {!String(p.id).startsWith("partner-") && (
       <details
         onToggle={async (e) => {
           if (!e.target.open || details) return;
@@ -113,6 +137,7 @@ function Preview({ p, save }) {
             </>
           ))}
       </details>
+      )}
 
 
       {/* RESTAURANT ACTIONS */}
@@ -163,6 +188,7 @@ const defaults = {
   kind: "All",
   rating: 0,
   budget: 0,
+  partnersOnly: false,
 };
 
 
@@ -244,7 +270,9 @@ function Nearby({ save }) {
       if (!c.signal.aborted) {
         result(r);
 
-        if (r.partial) {
+        if (r.partner_partial) {
+          warn("Some partner matches could not be loaded. Regular results are still available.");
+        } else if (r.partial) {
           warn("Some matches could not be loaded.");
         }
       }
@@ -266,8 +294,9 @@ function Nearby({ save }) {
 
   const rows = (data?.places || []).filter(
     (p) =>
-      (!+f.rating || p.rating >= +f.rating) &&
-      (!+f.budget || (p.cost && p.cost <= +f.budget)) &&
+      (!f.partnersOnly || p.is_foodkindl_partner === true) &&
+      (!+f.rating || (number(p.rating) != null && Number(p.rating) >= +f.rating)) &&
+      (!+f.budget || (number(p.cost) != null && Number(p.cost) <= +f.budget)) &&
       (f.kind === "All" || p.kind === f.kind)
   );
 
@@ -277,18 +306,18 @@ function Nearby({ save }) {
   ========================================================== */
 
   if (sort === "Nearest") {
-    rows.sort((a, b) => a.km - b.km);
+    rows.sort((a, b) => (number(a.km) ?? Infinity) - (number(b.km) ?? Infinity));
   }
 
   if (sort === "Rating") {
-    rows.sort((a, b) => b.rating - a.rating);
+    rows.sort((a, b) => (number(b.rating) ?? -1) - (number(a.rating) ?? -1));
   }
 
   if (sort === "Price") {
     rows.sort(
       (a, b) =>
-        (a.cost || Infinity) -
-        (b.cost || Infinity)
+        (number(a.cost) ?? Infinity) -
+        (number(b.cost) ?? Infinity)
     );
   }
 
@@ -323,7 +352,7 @@ function Nearby({ save }) {
 
     if (
       (data || busy) &&
-      ["radius", "diet", "open"].includes(k)
+      ["radius", "diet", "open", "budget"].includes(k)
     ) {
       find(term, next);
     }
@@ -523,6 +552,16 @@ function Nearby({ save }) {
           </label>
 
 
+          {/* FOODKINDL PARTNER FILTER */}
+          <label>
+            <input
+              type="checkbox"
+              checked={f.partnersOnly}
+              onChange={(e) => update("partnersOnly", e.target.checked)}
+            />{" "}
+            FoodKindl partners only
+          </label>
+
           {/* RESET FILTERS */}
 
           <button
@@ -586,13 +625,23 @@ function Nearby({ save }) {
           {data ? (
             <>
 
-              <Results
-                rows={rows}
-                focus={focus}
-                page={page}
-                setPage={setPage}
-                onFocus={(p) => pick(p.id)}
-              />
+              {rows.some(p => p.is_foodkindl_partner) ? (
+                <PartnerResults
+                  rows={rows}
+                  focus={focus}
+                  page={page}
+                  setPage={setPage}
+                  onFocus={(p) => pick(p.id)}
+                />
+              ) : (
+                <Results
+                  rows={rows}
+                  focus={focus}
+                  page={page}
+                  setPage={setPage}
+                  onFocus={(p) => pick(p.id)}
+                />
+              )}
 
 
               {/* NO MATCHING RESTAURANTS */}
@@ -758,49 +807,60 @@ export default function FoodWalkDashboard() {
         ids: x.ids,
       });
 
+      if (!places.length) throw new Error("No saved stops found.");
+
+      function coordinate(p) {
+        const location = point(p);
+        if (!location) throw new Error("A saved stop has no valid location.");
+        return `${location.latitude},${location.longitude}`;
+      }
+
+      const googleId = (p) => p.place_id ||
+        (String(p.id).startsWith("google-") ? p.id.slice(7) : "");
+      const travelmode = {
+        car: "driving",
+        walking: "walking",
+        bike: "two-wheeler",
+      }[x.mode] || "walking";
+
       if (x.destinationId) {
+        const ids = places.map(googleId);
+        const allGoogle = ids.every(Boolean);
         const params = new URLSearchParams({
-          api: 1, destination: "place_id:" + x.destinationId,
+          api: "1",
+          destination: "place_id:" + x.destinationId,
           destination_place_id: x.destinationId,
-          ...(x.originId ? { origin: "place_id:" + x.originId, origin_place_id: x.originId } : {}),
-          waypoints: places.map(p => p.name).join("|"),
-          travelmode: {car:"driving",walking:"walking",bike:"two-wheeler"}[x.mode],
+          ...(x.originId ? {
+            origin: "place_id:" + x.originId,
+            origin_place_id: x.originId,
+          } : {}),
+          waypoints: places.map(p => allGoogle ? (p.name || coordinate(p)) : coordinate(p)).join("|"),
+          travelmode,
+          ...(allGoogle ? { waypoint_place_ids: ids.join("|") } : {}),
         });
-        if (places.every(p => p.id.startsWith("google-")))
-          params.set("waypoint_place_ids",places.map(p => p.id.slice(7)).join("|"));
         window.location.assign("https://www.google.com/maps/dir/?" + params);
         return;
       }
-      const url =
-        places.length === 1
-          ? mapsLink(places[0])
-          : "https://www.google.com/maps/dir/?" +
-            new URLSearchParams({
-              api: 1,
 
-              destination: places.at(-1).name,
+      if (places.length === 1) {
+        window.location.assign(mapsLink(places[0]));
+        return;
+      }
 
-              destination_place_id:
-                places.at(-1).id.slice(7),
-
-              waypoints: places
-                .slice(0, -1)
-                .map((p) => p.name)
-                .join("|"),
-
-              waypoint_place_ids: places
-                .slice(0, -1)
-                .map((p) => p.id.slice(7))
-                .join("|"),
-
-              travelmode: {
-                car: "driving",
-                walking: "walking",
-                bike: "two-wheeler",
-              }[x.mode],
-            });
-
-      window.location.assign(url);
+      const destination = places.at(-1);
+      const waypoints = places.slice(0, -1);
+      const ids = waypoints.map(googleId);
+      const allGoogle = ids.every(Boolean);
+      const destId = googleId(destination);
+      const params = new URLSearchParams({
+        api: "1",
+        destination: destId ? (destination.name || coordinate(destination)) : coordinate(destination),
+        ...(destId ? { destination_place_id: destId } : {}),
+        waypoints: waypoints.map(p => allGoogle ? (p.name || coordinate(p)) : coordinate(p)).join("|"),
+        ...(allGoogle ? { waypoint_place_ids: ids.join("|") } : {}),
+        travelmode,
+      });
+      window.location.assign("https://www.google.com/maps/dir/?" + params);
     } catch (e) {
       note(errorText(e));
     }

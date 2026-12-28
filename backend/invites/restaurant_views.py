@@ -58,3 +58,35 @@ class PartnerRestaurantDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         serializer.save(owner=self.request.user)
+        
+        
+
+from rest_framework import generics, permissions
+
+from .models import Restaurant
+from .restaurant_serializers import RestaurantPartnerSerializer
+
+
+class DiscoverPartnerRestaurantsView(generics.ListAPIView):
+    serializer_class = RestaurantPartnerSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def get_queryset(self):
+        queryset = (
+            Restaurant.objects
+            .filter(
+                is_foodkindl_partner=True,
+                is_active=True
+            )
+            .prefetch_related("images")
+            .order_by("-created_at")
+        )
+
+        search = self.request.query_params.get("search", "").strip()
+
+        if search:
+            queryset = queryset.filter(
+                name__icontains=search
+            )
+
+        return queryset

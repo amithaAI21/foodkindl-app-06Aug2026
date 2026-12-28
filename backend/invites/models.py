@@ -2,7 +2,14 @@ import uuid
 
 from django.conf import settings
 from django.db import models
-from .geocoding import geocode_restaurant_location
+import logging
+
+from django.core.exceptions import ValidationError
+from .restaurant_location import (
+    LOCATION_FIELDS, resolve_restaurant_location, valid_coordinates,
+)
+
+logger = logging.getLogger(__name__)
 from decimal import Decimal
 
 CUISINE_CHOICES = [
@@ -806,121 +813,59 @@ class Restaurant(models.Model):
     # GEO CODE
     # ========================================================
 
-    def geocode_location(
-        self,
-        force=False,
-    ):
-        """
-        Automatically determine latitude and longitude.
-
-        Returns True if coordinates were found.
-        Returns False if geocoding failed.
-        """
-
-        if (
-            not force
-            and self.latitude is not None
-            and self.longitude is not None
-        ):
+    def geocode_location(self, force=False):
+        """Resolve coordinates against the supplied locality, not a city centroid."""
+        if not force and valid_coordinates(self.latitude, self.longitude):
             return True
 
-        result = geocode_restaurant_location(
-            name=self.name,
-            address=self.address,
-            locality=self.locality,
-            city=self.city,
-            pincode=self.pincode,
+        result = resolve_restaurant_location(
+            **{field: getattr(self, field, "") for field in LOCATION_FIELDS}
         )
-
-        if not result:
-            return False
-
-        latitude = result.get(
-            "latitude"
-        )
-
-        longitude = result.get(
-            "longitude"
-        )
-
-        if (
-            latitude is None
-            or longitude is None
-        ):
-            return False
-
-        self.latitude = latitude
-        self.longitude = longitude
-
+        self.latitude = result["latitude"]
+        self.longitude = result["longitude"]
         return True
 
-    # ========================================================
-    # SAVE
-    # ========================================================
-
-    def save(
-        self,
-        *args,
-        **kwargs,
-    ):
-
-        should_geocode = (
-            self.latitude is None
-            or self.longitude is None
-        )
-
-        # ----------------------------------------------------
-        # Existing restaurant:
-        # check whether location changed
-        # ----------------------------------------------------
+    def save(self, *args, **kwargs):
+        # Only trusted server-side callers pass this flag after resolving
+        # coordinates. Coordinates received from REST clients are read-only.
+        location_resolved = kwargs.pop("location_resolved", False)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            update_fields = set(update_fields)
+        location_changed = self.pk is None
 
         if self.pk:
-
-            try:
-
-                old = (
-                    Restaurant.objects.get(
-                        pk=self.pk
-                    )
+            old = type(self).objects.filter(pk=self.pk).values(*LOCATION_FIELDS).first()
+            if old:
+                location_changed = any(
+                    old[field] != getattr(self, field)
+                    for field in LOCATION_FIELDS
+                    if update_fields is None or field in update_fields
                 )
 
-                if (
-                    old.name != self.name
-                    or old.address != self.address
-                    or old.locality != self.locality
-                    or old.city != self.city
-                    or old.pincode != self.pincode
-                ):
-                    should_geocode = True
-
-            except Restaurant.DoesNotExist:
-
-                should_geocode = True
-
-        # ----------------------------------------------------
-        # Auto geocode before save
-        # ----------------------------------------------------
-
-        if should_geocode:
-
-            try:
-
-                self.geocode_location(
-                    force=True
-                )
-
-            except Exception as exc:
-
-                print(
-                    "Restaurant geocoding failed:",
-                    self.name,
-                    repr(exc),
-                )
-
-        super().save(
-            *args,
-            **kwargs,
+        needs_location = (
+            location_changed or not valid_coordinates(self.latitude, self.longitude)
         )
+        writing_location = update_fields is None or bool(set(LOCATION_FIELDS) & update_fields)
+
+        if location_resolved:
+            if not valid_coordinates(self.latitude, self.longitude):
+                raise ValidationError("Resolved restaurant coordinates are invalid.")
+            if update_fields is not None:
+                kwargs["update_fields"] = update_fields | {"latitude", "longitude"}
+        elif needs_location and writing_location:
+            try:
+                self.geocode_location(force=True)
+            except ValidationError as exc:
+                # A direct model/admin save can still keep the details, but
+                # never retain the location of a different old address.
+                self.latitude = None
+                self.longitude = None
+                logger.warning("Restaurant %s location unresolved: %s", self.pk, exc.messages[0])
+            if update_fields is not None:
+                kwargs["update_fields"] = update_fields | {"latitude", "longitude"}
+
+        super().save(*args, **kwargs)
 
     def __str__(
         self,
@@ -1942,4 +1887,56 @@ class RestaurantVisit(models.Model):
         return (
             f"{self.booking.booking_reference} - "
             f"{self.status} - ₹{self.referral_amount}"
+        )
+
+class BookingConfirmationNotification(models.Model):
+
+    booking = models.ForeignKey(
+        "RestaurantBooking",
+        on_delete=models.CASCADE,
+        related_name="confirmation_notifications",
+    )
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="booking_confirmation_notifications",
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    read_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+
+        ordering = ["-created_at", "-pk"]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["booking", "recipient"],
+                name="uniq_booking_confirmation_recipient",
+            ),
+        ]
+
+        indexes = [
+            models.Index(
+                fields=[
+                    "recipient",
+                    "read_at",
+                    "-created_at",
+                ],
+                name="booking_notice_recipient_idx",
+            ),
+        ]
+
+    def __str__(self):
+
+        return (
+            f"Booking {self.booking_id} "
+            f"notification for {self.recipient_id}"
         )

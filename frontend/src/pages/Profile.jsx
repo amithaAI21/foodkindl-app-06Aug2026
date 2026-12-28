@@ -1668,7 +1668,7 @@ export default function Profile() {
                 copy: "FoodKindl members can discover your profile and food interests.",
               }, {
                 value: "private", Icon: LockKeyhole, title: "Private profile",
-                copy: "Only connected members can see your full profile details.",
+                copy: "Your name, primary photo, city and verification status remain discoverable. Only accepted connections can see your full profile details.",
               }].map(({ value, Icon, title, copy }) => {
                 const selected = form.profile_visibility === value;
                 return (

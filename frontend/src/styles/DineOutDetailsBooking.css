@@ -1,0 +1,173 @@
+/* Scoped to the invitation detail booking card. */
+.dineout-details-page .fk-detail-booking-panel {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: 18px;
+  background: #251710;
+  color: #fff0e0;
+  border: 1px solid #69503d;
+  border-radius: 15px;
+  box-sizing: border-box;
+}
+.fk-detail-booking-panel .fk-detail-booking-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fk-detail-booking-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff1df;
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.35;
+}
+.fk-detail-booking-panel .fk-detail-booking-head h2 svg {
+  color: #ffb783;
+  flex: 0 0 auto;
+}
+.fk-detail-booking-panel .fk-detail-booking-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.fk-detail-booking-panel .fk-detail-booking-badges span {
+  padding: 4px 8px;
+  border: 1px solid #865839;
+  border-radius: 7px;
+  color: #ffbb8d;
+  background: #382217;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.fk-detail-booking-panel .fk-detail-booking-badges .fk-detail-booking-offer {
+  background: #203323;
+  color: #aad9a6;
+  border-color: #4d7950;
+}
+.fk-detail-booking-panel .fk-detail-booking-refresh {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: #ffb783;
+  cursor: pointer;
+}
+.fk-detail-booking-panel .fk-detail-booking-group {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #5b3f30;
+  border-radius: 11px;
+  background: #1a110d;
+  padding: 13px;
+}
+.fk-detail-booking-panel .fk-detail-booking-group > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #e2c9b2;
+}
+.fk-detail-booking-panel .fk-detail-booking-group strong { color: #fff0df; }
+.fk-detail-booking-panel .fk-detail-booking-total {
+  padding-top: 10px;
+  border-top: 1px solid #563829;
+  font-weight: 700;
+}
+.fk-detail-booking-panel .fk-detail-booking-total strong { color: #ffc095; }
+.fk-detail-booking-panel .fk-detail-booking-muted {
+  color: #d8bca6;
+  line-height: 1.5;
+  font-size: 12px;
+  margin: 0;
+}
+.fk-detail-booking-panel .fk-detail-booking-notice,
+.fk-detail-booking-panel .fk-detail-booking-error {
+  box-sizing: border-box;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid #4a6949;
+  background: #1d2b1e;
+  color: #b7dfad;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 0;
+}
+.fk-detail-booking-panel .fk-detail-booking-error {
+  background: #3f2119;
+  border-color: #854a3c;
+  color: #ffc7b6;
+}
+.fk-detail-booking-panel .fk-detail-booking-notice p { margin: 0; }
+.fk-detail-booking-panel .fk-detail-booking-form {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+}
+.fk-detail-booking-panel .fk-detail-booking-form label {
+  font-size: 13px;
+  color: #edd3b9;
+  font-weight: 650;
+}
+.fk-detail-booking-panel textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 80px;
+  color-scheme: dark;
+  color: #fff0df;
+  background: #160e0b;
+  border: 1px solid #694a36;
+  border-radius: 9px;
+  padding: 10px;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+.fk-detail-booking-panel textarea::placeholder { color: #b49a86; }
+.fk-detail-booking-panel .fk-detail-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fk-detail-booking-panel .fk-detail-booking-primary,
+.fk-detail-booking-panel .fk-detail-booking-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  min-height: 43px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(110deg, #ffb87f, #ff8b58);
+  color: #251409;
+  border: 1px solid #fbb07d;
+}
+.fk-detail-booking-panel .fk-detail-booking-secondary {
+  background: #322116;
+  color: #efd7c0;
+  border: 1px solid #765038;
+}
+.fk-detail-booking-panel button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.fk-detail-booking-panel :is(button, textarea):focus-visible {
+  outline: 2px solid #ffb87f;
+  outline-offset: 3px;
+}

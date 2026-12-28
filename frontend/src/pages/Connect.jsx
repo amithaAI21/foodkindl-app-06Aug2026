@@ -75,6 +75,30 @@ function getRows(response) {
   const data = response?.data;
   return Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
 }
+// A connection can expose nested user objects or direct user IDs.
+function memberId(value) {
+  const id = typeof value === "object" ? value?.id : value;
+  return id == null || id === "" ? "" : String(id);
+}
+function connectionPartyId(connection, party) {
+  return memberId(connection?.[party]) || memberId(connection?.[`${party}_id`]);
+}
+function otherMemberId(connection, currentUserId) {
+  const me = memberId(currentUserId);
+  const sender = connectionPartyId(connection, "sender");
+  const receiver = connectionPartyId(connection, "receiver");
+  if (!me) return "";
+  return sender === me ? receiver : receiver === me ? sender : "";
+}
+function normalizedConnectionStatus(member) {
+  const status = normalizeMatchText(member?.connection_status);
+  if (status === "connected" || status === "accepted" || member?.is_connected === true) {
+    return "connected";
+  }
+  if (status === "request sent") return "request_sent";
+  if (status === "request received") return "request_received";
+  return "none";
+}
 function getMemberName(member) {
   const username = typeof member?.username === "string" && !/[^\s@]+@[^\s@]+\.[^\s@]+/.test(member.username)
     ? member.username : "";
@@ -120,6 +144,10 @@ export default function Connect({ embedded = false }) {
   const initialTab = VALID_TABS.includes(requestedTab) ? requestedTab : "discover";
   const [activeTab, setActiveTab] = useState(initialTab);
   const [members, setMembers] = useState([]);
+
+  const [otherMembersPage, setOtherMembersPage] = useState(1);
+  const OTHER_MEMBERS_PER_PAGE = 8;
+
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
   const [connections, setConnections] = useState([]);
@@ -130,6 +158,7 @@ export default function Connect({ embedded = false }) {
   const [loading, setLoading] = useState(true);
   const [membersReady, setMembersReady] = useState(false);
   const [connectionsReady, setConnectionsReady] = useState(false);
+  const [acceptedReady, setAcceptedReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -142,7 +171,12 @@ export default function Connect({ embedded = false }) {
   useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
 
   function getOtherMember(connection) {
-    return Number(connection?.sender?.id) === Number(user?.id) ? connection?.receiver : connection?.sender;
+    const id = otherMemberId(connection, user?.id);
+    if (!id) return null;
+    const party = [connection?.sender, connection?.receiver].find(
+      item => typeof item === "object" && memberId(item) === id
+    );
+    return party || members.find(member => memberId(member) === id) || { id };
   }
   const loadPage = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -164,10 +198,18 @@ export default function Connect({ embedded = false }) {
     setMembers([...unique.values()]);
     setIncomingRequests(rows(incoming));
     setSentRequests(rows(sent));
-    setConnections(rows(accepted).filter(connection => {
-      const other = Number(connection?.sender?.id) === Number(user?.id) ? connection?.receiver : connection?.sender;
-      return other && !isPartner(other);
-    }));
+    const acceptedOK = accepted.status === "fulfilled";
+    if (acceptedOK) {
+      setConnections(rows(accepted).filter(connection => {
+        const id = otherMemberId(connection, user?.id);
+        if (!id) return false;
+        const other = [connection?.sender, connection?.receiver].find(
+          item => typeof item === "object" && memberId(item) === id
+        ) || unique.get(id);
+        return !isPartner(other);
+      }));
+    }
+    setAcceptedReady(acceptedOK);
     setMembersReady(membersOK);
     setConnectionsReady(connectionsOK);
     setLoadError(!membersOK && !connectionsOK ? "Members and connection requests could not be loaded. Please refresh." :
@@ -182,20 +224,21 @@ export default function Connect({ embedded = false }) {
   }, [loadPage]);
 
   const connectedMemberIds = useMemo(() => {
-    const ids = new Set();
-    for (const connection of connections) {
-      const senderId = Number(connection?.sender?.id);
-      const receiverId = Number(connection?.receiver?.id);
-      if (senderId === Number(user?.id) && Number.isFinite(receiverId)) ids.add(receiverId);
-      if (receiverId === Number(user?.id) && Number.isFinite(senderId)) ids.add(senderId);
-    }
-    return ids;
+    return new Set(connections
+      .map(connection => otherMemberId(connection, user?.id))
+      .filter(Boolean));
   }, [connections, user?.id]);
 
-  const discoverableMembers = useMemo(() => members.filter(member =>
-    Number(member.id) !== Number(user?.id) &&
-    member?.connection_status !== "connected" && !connectedMemberIds.has(Number(member.id))
-  ), [members, user?.id, connectedMemberIds]);
+  // Both suggested members and the rest of Discover use this same list.
+  // Wait until accepted connections are verified to avoid showing connected people.
+  const discoverableMembers = useMemo(() => {
+    if (!acceptedReady) return [];
+    return members.filter(member =>
+      memberId(member) !== memberId(user?.id) &&
+      normalizedConnectionStatus(member) !== "connected" &&
+      !connectedMemberIds.has(memberId(member))
+    );
+  }, [members, user?.id, connectedMemberIds, acceptedReady]);
 
   const filteredMembers = useMemo(() => {
     const query = normalizeMatchText(searchQuery);
@@ -216,10 +259,39 @@ export default function Connect({ embedded = false }) {
     .filter(item => item.match && item.match.food_match >= 60)
     .sort((a, b) => b.match.food_match - a.match.food_match).slice(0, 4),
     [filteredMembers, user?.profile]);
-  const featuredIds = new Set(bestMatches.map(item => String(item.member.id)));
-  const otherMembers = filteredMembers.filter(member => !featuredIds.has(String(member.id)));
+  
+  
+  // Identify featured members first
+  const featuredIds = new Set(
+    bestMatches.map(item => String(item.member.id))
+  );
+
+  // Explore more members (excluding featured members)
+  const otherMembers = filteredMembers.filter(
+    member => !featuredIds.has(String(member.id))
+  );
+
+  // Pagination
+  const totalOtherMembersPages = Math.ceil(
+    otherMembers.length / OTHER_MEMBERS_PER_PAGE
+  );
+
+  const paginatedOtherMembers = otherMembers.slice(
+    (otherMembersPage - 1) * OTHER_MEMBERS_PER_PAGE,
+    otherMembersPage * OTHER_MEMBERS_PER_PAGE
+  );
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setOtherMembersPage(1);
+  }, [searchQuery, selectedFood, selectedLocation]);
+
   const blocked = loading || Boolean(busyKey) || !connectionsReady;
-  const hasFilters = selectedFood !== "All" || selectedLocation !== "All" || Boolean(searchQuery.trim());
+  const hasFilters =
+    selectedFood !== "All" ||
+    selectedLocation !== "All" ||
+    Boolean(searchQuery.trim());
+
 
   function resetFilters() {
     setSelectedFood("All");
@@ -227,19 +299,19 @@ export default function Connect({ embedded = false }) {
     setSearchQuery("");
   }
   function getMemberConnectionState(member) {
-    const id = Number(member?.id);
-    const accepted = connections.find(connection => Number(connection?.sender?.id) === id || Number(connection?.receiver?.id) === id);
+    const id = memberId(member);
+    const accepted = connections.find(connection => otherMemberId(connection, user?.id) === id);
     if (accepted) return { status: "connected", connectionId: accepted.id };
-    const sent = sentRequests.find(connection => Number(connection?.receiver?.id) === id);
+    const status = normalizedConnectionStatus(member);
+    if (status === "connected") return { status, connectionId: member?.connection_id || null };
+    const sent = sentRequests.find(connection => connectionPartyId(connection, "receiver") === id);
     if (sent) return { status: "request_sent", connectionId: sent.id };
-    const incoming = incomingRequests.find(connection => Number(connection?.sender?.id) === id);
+    const incoming = incomingRequests.find(connection => connectionPartyId(connection, "sender") === id);
     if (incoming) return { status: "request_received", connectionId: incoming.id };
-    const status = member?.connection_status;
-    return ["connected", "request_sent", "request_received"].includes(status)
-      ? { status, connectionId: member?.connection_id || null } : { status: "none", connectionId: null };
+    return { status, connectionId: status === "none" ? null : member?.connection_id || null };
   }
 
-  async function updateConnection(key, url, body, successMessage) {
+  async function updateConnection(key, url, body, successMessage, onSuccess) {
     if (actionRef.current || loading || !connectionsReady) return;
     actionRef.current = true;
     setBusyKey(key);
@@ -247,6 +319,7 @@ export default function Connect({ embedded = false }) {
     setMessage("");
     try {
       await api.post(url, body);
+      onSuccess?.();
       setMessage(successMessage);
       await loadPage();
     } catch (requestError) {
@@ -263,7 +336,18 @@ export default function Connect({ embedded = false }) {
     await updateConnection(`send-${memberId}`, "/connections/", { receiver_id: memberId }, "Connection request sent.");
   }
   async function acceptRequest(id) {
-    if (id != null) await updateConnection(`accept-${id}`, `/connections/${id}/accept/`, undefined, "Connection request accepted.");
+    if (id == null) return;
+    const request = incomingRequests.find(item => String(item.id) === String(id));
+    await updateConnection(`accept-${id}`, `/connections/${id}/accept/`, undefined, "Connection request accepted.", () => {
+      // Hide the newly connected member as soon as the server confirms acceptance.
+      if (request) {
+        setConnections(previous => [
+          ...previous.filter(item => String(item.id) !== String(id)),
+          { ...request, status: "accepted" },
+        ]);
+        setIncomingRequests(previous => previous.filter(item => String(item.id) !== String(id)));
+      }
+    });
   }
   async function declineRequest(id) {
     if (id != null) await updateConnection(`decline-${id}`, `/connections/${id}/decline/`, undefined, "Connection request declined.");
@@ -299,28 +383,33 @@ export default function Connect({ embedded = false }) {
     const interests = displayList(profile.interests);
     const location = getLocation(member);
     const diet = getDiet(member);
+
     return (
       <article className={`fk-person-card${featured ? " featured" : ""}`}>
         <div className="fkc-person-header">
           <MemberAvatar member={member} />
           <div className="fkc-person-identity">
             <h3>{getMemberName(member)}</h3>
-            {profile.role && <p>{profile.role}</p>}
-            {location && <p className="fkc-person-location"><MapPin size={14} aria-hidden="true" /> {location}</p>}
+            <p>{profile.role || "FoodKindl member"}</p>
+            {location && (
+              <p className="fkc-person-location">
+                <MapPin size={13} aria-hidden="true" /> {location}
+              </p>
+            )}
+            {Boolean(diet || cuisine.length || interests.length) && (
+              <div className="fk-person-tags">
+                {diet && <span className="fkc-diet"><Utensils size={12} aria-hidden="true" /> {diet}</span>}
+                {cuisine.slice(0, 2).map(item => <span key={`cuisine-${item}`}>{item}</span>)}
+                {interests.slice(0, 1).map(item => <span key={`interest-${item}`}>{item}</span>)}
+              </div>
+            )}
+            {match && (
+              <p className="fkc-match-inline">
+                <ChefHat size={13} aria-hidden="true" />
+                {match.food_match}% profile similarity
+              </p>
+            )}
           </div>
-        </div>
-        <div className="fkc-person-details">
-          {profile.college_workplace && <p className="fkc-workplace"><BriefcaseBusiness size={15} aria-hidden="true" /> {profile.college_workplace}</p>}
-          {(diet || cuisine.length || interests.length) > 0 && <div className="fk-person-tags">
-            {diet && <span className="fkc-diet"><Utensils size={14} aria-hidden="true" /> {diet}</span>}
-            {cuisine.slice(0, 3).map(item => <span key={`cuisine-${item}`}>{item}</span>)}
-            {interests.slice(0, 1).map(item => <span key={`interest-${item}`}>{item}</span>)}
-          </div>}
-          {match ? <div className="fkc-overlap">
-            <div className="fkc-overlap-heading"><span>Profile similarity</span><strong>{match.food_match}%</strong></div>
-            <div className="fkc-overlap-track" aria-hidden="true"><span style={{ width: `${match.food_match}%` }} /></div>
-            <p>{match.match_reasons.length ? match.match_reasons.slice(0, 2).join(" · ") : "No shared profile details found yet."}</p>
-          </div> : <p className="fkc-no-overlap">Not enough profile details to compare interests.</p>}
         </div>
         <MemberActions member={member} />
       </article>
@@ -345,7 +434,7 @@ export default function Connect({ embedded = false }) {
   }
 
   const tabs = [
-    { value: "discover", label: "Discover", icon: UsersRound, count: loading || !membersReady || !connectionsReady ? "—" : discoverableMembers.length },
+    { value: "discover", label: "Discover", icon: UsersRound, count: loading || !membersReady || !acceptedReady ? "—" : discoverableMembers.length },
     { value: "requests", label: "Requests", icon: UserPlus, count: loading || !connectionsReady ? "—" : incomingRequests.length },
     { value: "connections", label: "My Circle", icon: UserCheck, count: loading || !connectionsReady ? "—" : connections.length },
   ];
@@ -353,6 +442,14 @@ export default function Connect({ embedded = false }) {
   return (
     <PageTag className={`connect-page fkc-connect${embedded ? " connect-page-embedded" : ""}`}>
       <div className="fkc-shell">
+        {!embedded && (
+  <div className="fkc-page-back">
+    <Link to="/dashboard" className="fk-btn fk-btn-secondary">
+      <ArrowUpRight size={16} />
+      Back to Dashboard
+    </Link>
+  </div>
+)}
         <section className="fk-connect-hero" aria-label="Connect through food">
           <img className="fkc-hero-photo" src="/images/foodkindl-connect-hero.webp" alt="" />
           <div className="fkc-hero-copy">
@@ -378,7 +475,7 @@ export default function Connect({ embedded = false }) {
         {activeTab === "discover" && (
           <section id="discover-people-section" className="fk-section" aria-labelledby="fkc-discover-heading" aria-busy={loading}>
             <div className="fk-section-heading">
-              <div><h2 id="fkc-discover-heading">Explore food people</h2><p>Discover members by cuisine, dietary preference or location.</p></div>
+              <div><h2 id="fkc-discover-heading">Suggested members</h2><p>Meet people who share your food interests, preferences and location.</p></div>
               <div className="fkc-heading-actions">
                 <button className="fkc-refresh" type="button" onClick={refresh} disabled={loading || Boolean(busyKey)}><RefreshCw size={16} className={loading ? "fkc-spin" : ""} /> Refresh</button>
                 <button className="fk-filter-toggle" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal size={16} /> Filters</button>
@@ -393,22 +490,51 @@ export default function Connect({ embedded = false }) {
                 </>}
               </div>
               <div className="fk-filter-footer">
-                <span>{loading ? "Finding members…" : !membersReady ? "Members unavailable" : `${filteredMembers.length} ${filteredMembers.length === 1 ? "member" : "members"} shown`}</span>
+                <span>{loading ? "Finding members…" : !membersReady ? "Members unavailable" : !acceptedReady ? "Connections unavailable" : `${filteredMembers.length} ${filteredMembers.length === 1 ? "member" : "members"} shown`}</span>
                 {hasFilters && <button type="button" onClick={resetFilters}><RefreshCw size={15} /> Reset filters</button>}
               </div>
             </div>
 
-            {loading && !members.length ? <div className="fk-empty-state"><RefreshCw className="fkc-spin" size={26} /><h3>Finding your food community…</h3></div> :
+            {loading && (!members.length || !acceptedReady) ? <div className="fk-empty-state"><RefreshCw className="fkc-spin" size={26} /><h3>Finding your food community…</h3></div> :
               !membersReady ? <div className="fk-empty-state"><AlertCircle size={28} /><h3>Members could not be loaded</h3><p>Refresh to try again.</p><button type="button" className="fk-btn fk-btn-primary" disabled={loading || Boolean(busyKey)} onClick={refresh}>Try again</button></div> :
+              !acceptedReady ? <div className="fk-empty-state"><AlertCircle size={28} /><h3>Connections could not be verified</h3><p>Refresh to see members you have not connected with.</p><button type="button" className="fk-btn fk-btn-primary" disabled={loading || Boolean(busyKey)} onClick={refresh}>Try again</button></div> :
               filteredMembers.length === 0 ? <div className="fk-empty-state"><UsersRound size={28} /><h3>{hasFilters ? "No members match these filters" : "Your next food connection is still to come"}</h3><p>{hasFilters ? "Try a different name, preference or location." : "New FoodKindl members will appear here as they join."}</p>{hasFilters && <button type="button" className="fk-btn fk-btn-primary" onClick={resetFilters}>Reset filters</button>}</div> :
               <>
                 {bestMatches.length > 0 && <div className="fkc-member-section">
-                  <div className="fkc-subheading"><span className="fkc-subheading-icon"><ChefHat size={19} /></span><div><h3>Shared interests</h3><p>Suggested from your profile preferences, cuisines and location.</p></div></div>
+                  <div className="fkc-subheading"><span className="fkc-subheading-icon"><ChefHat size={19} /></span><div><h3>People you may know</h3><p>Suggestions based on shared food interests and profile details.</p></div></div>
                   <div className="fk-best-match-grid">{bestMatches.map(({ member }) => <MemberCard key={member.id} member={member} featured />)}</div>
                 </div>}
                 {otherMembers.length > 0 && <div className="fkc-member-section">
-                  {bestMatches.length > 0 && <div className="fkc-subheading"><span className="fkc-subheading-icon"><UsersRound size={19} /></span><div><h3>More food people</h3></div></div>}
-                  <div className="fk-people-grid">{otherMembers.map(member => <MemberCard key={member.id} member={member} />)}</div>
+                  {bestMatches.length > 0 && <div className="fkc-subheading"><span className="fkc-subheading-icon"><UsersRound size={19} /></span><div><h3>Explore more members</h3></div></div>}
+                  <div className="fk-people-grid">
+  {paginatedOtherMembers.map(member => (
+    <MemberCard key={member.id} member={member} />
+  ))}
+</div>
+
+{totalOtherMembersPages > 1 && (
+  <div className="fkc-pagination">
+    <button
+      type="button"
+      disabled={otherMembersPage === 1}
+      onClick={() => setOtherMembersPage(page => page - 1)}
+    >
+      Previous
+    </button>
+
+    <span>
+      Page {otherMembersPage} of {totalOtherMembersPages}
+    </span>
+
+    <button
+      type="button"
+      disabled={otherMembersPage === totalOtherMembersPages}
+      onClick={() => setOtherMembersPage(page => page + 1)}
+    >
+      Next
+    </button>
+  </div>
+)}
                 </div>}
                 <p className="fkc-match-note">Profile similarity is a profile-based estimate using shared cuisines, dietary preferences, locality, city, workplace and role. It is not a guarantee of compatibility.</p>
               </>}

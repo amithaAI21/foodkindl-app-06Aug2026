@@ -219,3 +219,31 @@
 @media (prefers-reduced-motion: reduce) {
   .fkc-connect *, .fkc-connect *::before,.fkc-connect *::after { animation: none !important; transition: none !important; }
 }
+
+
+.fkc-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin: 28px 0 12px;
+}
+
+.fkc-pagination button {
+  padding: 9px 18px;
+  border: 1px solid #d7a078;
+  border-radius: 8px;
+  background: #38271f;
+  color: #fff;
+  cursor: pointer;
+}
+
+.fkc-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fkc-pagination span {
+  color: #fff;
+  font-size: 14px;
+}

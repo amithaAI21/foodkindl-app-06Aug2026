@@ -26,6 +26,7 @@ from rest_framework.views import APIView
 from dineout.models import DineOut, DineOutResponse
 
 from .models import Restaurant, RestaurantBooking, RestaurantVisit
+from .booking_notifications import notify_booking_confirmed
 
 # Fee is per verified group visit, not per guest.
 # Only activate after partner agreement.
@@ -181,6 +182,17 @@ def accepted_guest_count(dine_out):
     return DineOutResponse.objects.filter(
         dine_out=dine_out,
         status=DineOutResponse.Status.ACCEPTED,
+    ).exclude(
+        guest_id=dine_out.host_id
+    ).count()
+
+
+def pending_guest_count(dine_out):
+    # The DineOut serializer creates PENDING response records for selected
+    # invitees. Count real pending responses, never unused maximum capacity.
+    return DineOutResponse.objects.filter(
+        dine_out=dine_out,
+        status=DineOutResponse.Status.PENDING,
     ).exclude(
         guest_id=dine_out.host_id
     ).count()
@@ -350,7 +362,7 @@ class DineOutBookingEligibilityView(APIView):
             )
 
         accepted = accepted_guest_count(dine_out)
-
+        pending = pending_guest_count(dine_out)
         existing = (
             RestaurantBooking.objects
             .filter(dine_out=dine_out)
@@ -361,8 +373,11 @@ class DineOutBookingEligibilityView(APIView):
         if existing:
             return Response({
                 "can_book": False,
+                "host_count": 1,
                 "accepted_guests": accepted,
+                "pending_guests": pending,
                 "guest_count": accepted + 1,
+                "reserved_guest_count": existing.guest_count,
                 "booking": serialize_booking(existing),
                 "detail": "Booking already exists.",
             })
@@ -374,7 +389,9 @@ class DineOutBookingEligibilityView(APIView):
         except serializers.ValidationError as error:
             return Response({
                 "can_book": False,
+                "host_count": 1,
                 "accepted_guests": accepted,
+                "pending_guests": pending,
                 "guest_count": accepted + 1,
                 "booking": None,
                 "detail": get_validation_message(error),
@@ -382,7 +399,9 @@ class DineOutBookingEligibilityView(APIView):
 
         return Response({
             "can_book": True,
+            "host_count": 1,
             "accepted_guests": accepted,
+            "pending_guests": pending_guest_count(dine_out),
             "guest_count": count,
             "restaurant_name": restaurant.name,
             "restaurant_id": restaurant.pk,
@@ -400,6 +419,11 @@ class MemberTableBookingsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        # The original list endpoint remains unchanged unless the modal
+        # explicitly requests invitations for a registered restaurant.
+        if "eligible_restaurant_id" in request.query_params:
+            return self.restaurant_invitations(request)
+
         bookings = (
             RestaurantBooking.objects
             .filter(user=request.user)
@@ -410,6 +434,82 @@ class MemberTableBookingsView(APIView):
         return Response(
             TableBookingSerializer(bookings, many=True).data
         )
+
+    def restaurant_invitations(self, request):
+        try:
+            restaurant_id = int(
+                request.query_params.get("eligible_restaurant_id")
+            )
+            if restaurant_id <= 0:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            return Response({"detail": "Valid restaurant ID required."}, status=400)
+
+        restaurant = Restaurant.objects.filter(
+            pk=restaurant_id,
+            is_active=True,
+            is_foodkindl_partner=True,
+            accepts_foodkindl_booking=True,
+        ).first()
+
+        if not restaurant:
+            return Response(
+                {"detail": "This partner is not accepting table bookings."},
+                status=404,
+            )
+
+        # Only the signed-in host's own future published invitations for this
+        # exact restaurant. POST still locks and revalidates the invitation.
+        invitations = list(
+            DineOut.objects.filter(
+                host=request.user,
+                restaurant_external_id=f"foodkindl-{restaurant.pk}",
+                status=DineOut.Status.PUBLISHED,
+                starts_at__gt=timezone.now(),
+            ).order_by("starts_at", "pk")[:51]
+        )
+
+        results = []
+        for invite in invitations[:50]:
+            local_start = timezone.localtime(invite.starts_at)
+            accepted = accepted_guest_count(invite)
+            existing = RestaurantBooking.objects.filter(
+                dine_out=invite
+            ).first()
+
+            can_book = False
+            reason = ""
+            if existing:
+                reason = "A table booking already exists for this invitation."
+            else:
+                try:
+                    unused_restaurant, accepted, unused_count, local_start = (
+                        booking_eligibility(invite, request.user)
+                    )
+                    can_book = True
+                except serializers.ValidationError as error:
+                    reason = get_validation_message(error)
+
+            results.append({
+                "dine_out_id": invite.pk,
+                "title": invite.title,
+                "restaurant_id": restaurant.pk,
+                "host_count": 1,
+                "accepted_guests": accepted,
+                "pending_guests": pending_guest_count(invite),
+                "guest_count": accepted + 1,
+                "reserved_guest_count": existing.guest_count if existing else None,
+                "booking_date": str(local_start.date()),
+                "booking_time": local_start.strftime("%H:%M"),
+                "can_book": can_book,
+                "detail": reason,
+                "existing_booking_status": existing.status if existing else None,
+            })
+
+        return Response({
+            "results": results,
+            "has_more": len(invitations) > 50,
+        })
 
     @transaction.atomic
     def post(self, request):
@@ -453,6 +553,24 @@ class MemberTableBookingsView(APIView):
             )
         except serializers.ValidationError as error:
             return validation_response(error)
+
+        expected_count = request.data.get("expected_guest_count")
+        if expected_count is not None:
+            try:
+                expected_count = serializers.IntegerField(
+                    min_value=2, max_value=20
+                ).run_validation(expected_count)
+            except serializers.ValidationError as error:
+                return validation_response(error)
+
+            if expected_count != count:
+                return Response({
+                    "detail": "Your group has changed. Refresh and confirm the new guest count.",
+                    "host_count": 1,
+                    "accepted_guests": accepted,
+                    "pending_guests": pending_guest_count(dine_out),
+                    "guest_count": count,
+                }, status=status.HTTP_409_CONFLICT)
 
         booking = RestaurantBooking.objects.create(
             restaurant=restaurant,
@@ -608,6 +726,10 @@ class PartnerBookingDecisionView(APIView):
             "status",
             "updated_at",
         ])
+
+        # Create one notification for the host and each accepted guest.
+        if decision == "confirmed":
+            notify_booking_confirmed(booking)
 
         return Response(serialize_booking(booking))
 

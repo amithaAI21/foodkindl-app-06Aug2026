@@ -17,7 +17,7 @@ from .views import (
     UnblockMemberView,
     VerifyEmailView,
 )
-
+from .views import PartnerRestaurantsView
 
 urlpatterns = [
     # Authentication
@@ -61,4 +61,10 @@ urlpatterns = [
         BlockStatusView.as_view(),
         name="block-status",
     ),
+    
+    path(
+    "partner-restaurants/",
+    PartnerRestaurantsView.as_view(),
+    name="partner-restaurants"
+),
 ]

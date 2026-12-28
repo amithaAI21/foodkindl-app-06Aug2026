@@ -18,7 +18,7 @@ import {
 
   Clock3,
 
-  Map,
+  Map as MapIcon,
 
   MapPin,
 
@@ -55,6 +55,7 @@ import "../styles/DineOutCuisineAssistant.css";
 import "../styles/FocusedRestaurantMapFix.css";
 import "../styles/DineOutDishDetails.css";
 import "../styles/DineOutCompactPlan.css";
+import "../styles/DineOutTableBooking.css";
 
 import api from "../api";
 import ShareExperience from "../components/ShareExperience";
@@ -118,15 +119,10 @@ function InviteDateTimePicker({ date, time, onDateChange, onTimeChange }) {
 }
 
 function cuisineTokens(restaurant) {
-
   return String(restaurant?.tags?.cuisine || restaurant?.cuisine || "")
-
     .split(/[;,]/)
-
     .map((token) => token.trim().replaceAll("_", " ").toLowerCase())
-
     .filter(Boolean);
-
 }
 
 // A Google Places "open now" flag is the most reliable source when available.
@@ -255,36 +251,178 @@ const PLACE_TYPES = [
 
 \\\\\============================================================ */
 
+function coordinateValue(...values) {
+  for (const value of values) {
+    if (value === null || value === undefined || String(value).trim() === "") continue;
+    if (typeof value !== "number" && typeof value !== "string") continue;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric;
+  }
+  return NaN;
+}
+
 function getLatitude(restaurant) {
-
-  const value = restaurant?.latitude ?? restaurant?.lat ?? restaurant?.center?.lat;
-
-  return value === null || value === undefined || value === "" ? NaN : Number(value);
-
+  return coordinateValue(restaurant?.latitude, restaurant?.lat, restaurant?.center?.lat,
+    restaurant?.location?.latitude, restaurant?.location?.lat);
 }
 
 function getLongitude(restaurant) {
-
-  const value = restaurant?.longitude ?? restaurant?.lon ?? restaurant?.center?.lon;
-
-  return value === null || value === undefined || value === "" ? NaN : Number(value);
-
+  return coordinateValue(restaurant?.longitude, restaurant?.lon, restaurant?.lng,
+    restaurant?.center?.lon, restaurant?.center?.lng,
+    restaurant?.location?.longitude, restaurant?.location?.lng);
 }
 
 function hasValidCoordinates(restaurant) {
+  const latitude = getLatitude(restaurant);
+  const longitude = getLongitude(restaurant);
+  return Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 &&
+    !(latitude === 0 && longitude === 0);
+}
+
+function isRegisteredPartner(restaurant) {
+  const source = String(restaurant?.source || "").toLowerCase();
+  return restaurant?.is_foodkindl_partner === true ||
+    /^foodkindl-\d+$/.test(String(restaurant?.id || "")) ||
+    ["foodkindl", "foodkindl_partner", "partner"].includes(source);
+}
+
+// Match the offer used in Food Walk. Do not show it on Google listings.
+function DineOutPartnerOffer({ restaurant, showPartner = true }) {
+  if (restaurant?.is_foodkindl_partner !== true) return null;
 
   return (
-
-    Number.isFinite(getLatitude(restaurant)) &&
-
-    Number.isFinite(getLongitude(restaurant)) &&
-
-    Math.abs(getLatitude(restaurant)) <= 90 &&
-
-    Math.abs(getLongitude(restaurant)) <= 180
-
+    <span style={{
+      display: "inline-flex",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 7,
+      maxWidth: "100%",
+      margin: "4px 0",
+    }}>
+      {showPartner && (
+        <span className="fk-partner-label" style={{
+          display: "inline-block",
+          padding: "5px 10px",
+          borderRadius: 10,
+          border: "1px solid #d95d38",
+          color: "#ffb39b",
+          fontWeight: 700,
+          fontSize: 12,
+          lineHeight: 1.2,
+        }}>
+          FoodKindl Partner
+        </span>
+      )}
+      <span
+        aria-label="5 percent off at FoodKindl Partner restaurants"
+        style={{
+          display: "inline-block",
+          padding: "5px 9px",
+          borderRadius: 8,
+          border: "1px solid rgba(165, 215, 163, .5)",
+          background: "rgba(79, 153, 81, .14)",
+          color: "#a5d7a3",
+          fontWeight: 700,
+          fontSize: 12,
+          lineHeight: 1.2,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Immediate table reservation
+      </span>
+    </span>
   );
+}
 
+function normalizedAreaText(value) {
+  return String(value ?? "").normalize("NFKD").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function locationSelection(place) {
+  if (!hasValidCoordinates(place)) return null;
+  const label = [place?.name, place?.display_name, place?.location_label]
+    .find(value => typeof value === "string" && value.trim());
+  if (!label) return null;
+  return {
+    hasLocation: true,
+    latitude: getLatitude(place),
+    longitude: getLongitude(place),
+    area: label.trim(),
+    city: typeof place.city === "string" ? place.city.trim() : "",
+  };
+}
+
+// Select a typed location only when the returned area is unambiguous.
+// Never silently use an unrelated city or the default Bengaluru map centre.
+function chooseTypedArea(places, query) {
+  const wanted = normalizedAreaText(String(query || "").split(",")[0]);
+  if (!wanted) return null;
+  const parts = String(query || "").split(",").slice(1).map(normalizedAreaText).filter(Boolean);
+  const matches = places.filter(place => {
+    if (!locationSelection(place)) return false;
+    const names = [place.name, place.display_name, place.location_label]
+      .filter(value => typeof value === "string");
+    const first = names.some(value => normalizedAreaText(value.split(",")[0]) === wanted);
+    const full = normalizedAreaText(names.join(" "));
+    return first && parts.every(part => ` ${full} `.includes(` ${part} `));
+  });
+  const distinct = new Map();
+  for (const place of matches) {
+    const key = `${getLatitude(place).toFixed(5)}:${getLongitude(place).toFixed(5)}`;
+    if (!distinct.has(key)) distinct.set(key, place);
+  }
+  return distinct.size === 1 ? [...distinct.values()][0] : null;
+}
+
+function autocompleteRows(data) {
+  const rows = Array.isArray(data) ? data : data?.results;
+  return Array.isArray(rows) ? rows.filter(place => locationSelection(place)) : [];
+}
+
+function restaurantRequestError(error) {
+  const status = error?.response?.status;
+  if (status === 401 || status === 403) return `Sign in again or check your account access (HTTP ${status}).`;
+  if (status === 429) return "Too many searches. Please wait a moment and try again (HTTP 429).";
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim() && (!status || status < 500)) {
+    return `${detail.trim().slice(0, 220)}${status ? ` (HTTP ${status})` : ""}`;
+  }
+  if (status) return `The server could not complete the request (HTTP ${status}).`;
+  if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT") {
+    return "The search timed out. Please try again.";
+  }
+  return "Could not reach the restaurant service. Check your connection and backend.";
+}
+
+function matchingPartnerArea(restaurant, area) {
+  if (!isRegisteredPartner(restaurant)) return false;
+  // For unmapped records, require an explicit locality/address match.
+  // GPS alone cannot establish that the restaurant is within the radius.
+  const areaName = normalizedAreaText(String(area || "").split(",")[0]);
+  if (areaName.length < 2 || areaName === "current location" || areaName === "selected location") return false;
+  return [restaurant.locality, restaurant.city, restaurant.address, restaurant.formattedAddress,
+    restaurant.formatted_address, restaurant.location_label, restaurant.pincode]
+    .some(value => ` ${normalizedAreaText(value)} `.includes(` ${areaName} `));
+}
+
+function listingSupportsVegetarian(restaurant) {
+  const value = restaurant?.diet_vegetarian ?? restaurant?.tags?.["diet:vegetarian"];
+  return restaurant?.serves_vegetarian === true || restaurant?.servesVegetarianFood === true ||
+    ["true", "yes", "only"].includes(String(value ?? "").toLowerCase());
+}
+
+function listingSupportsVegan(restaurant) {
+  const value = restaurant?.diet_vegan ?? restaurant?.tags?.["diet:vegan"];
+  return restaurant?.serves_vegan === true ||
+    ["true", "yes", "only"].includes(String(value ?? "").toLowerCase());
+}
+
+function restaurantDistanceForSort(restaurant) {
+  if (restaurant?.distance_km == null || restaurant?.distance_km === "") return Infinity;
+  const value = Number(restaurant.distance_km);
+  return Number.isFinite(value) && value >= 0 ? value : Infinity;
 }
 
 function getPopularityScore(restaurant) {
@@ -594,6 +732,7 @@ function RestaurantDetailsSection({ restaurant, onClose, onChoose, onNavigate, s
           <div>
             <span className="fk-detail-eyebrow">RESTAURANT DETAILS</span>
             <h2 id="fk-restaurant-detail-title">{restaurant.name}</h2>
+            <DineOutPartnerOffer restaurant={restaurant} />
             {rating != null && <p className="fk-detail-rating">★ {rating}{reviews ? ` · ${Number(reviews).toLocaleString("en-IN")} ratings` : ""}</p>}
             {cuisine && <p className="fk-detail-cuisine">{String(cuisine).replaceAll("_", " ")}</p>}
           </div>
@@ -621,9 +760,10 @@ function RestaurantDetailsSection({ restaurant, onClose, onChoose, onNavigate, s
           {searchedFood && !phoneHref && <p className="fk-menu-unavailable">No phone number is listed, so availability can’t be confirmed from this page.</p>}
         </section>
         <RestaurantListingCredit restaurant={restaurant} />
+        {!hasValidCoordinates(restaurant) && <p className="fk-menu-unavailable">Map location pending. The restaurant can still be contacted directly.</p>}
         <div className="fk-restaurant-detail-actions">
-          <button type="button" className="primary-button" onClick={() => onChoose(restaurant)}><CalendarDays size={16} /> Plan a Dine & Connect</button>
-          <button type="button" className="secondary-button" onClick={() => onNavigate(restaurant)}><Map size={16} /> View on map</button>
+          <button type="button" className="primary-button" disabled={!hasValidCoordinates(restaurant)} title={!hasValidCoordinates(restaurant) ? "Map location pending" : undefined} onClick={() => onChoose(restaurant)}><CalendarDays size={16} /> Plan a Dine & Connect</button>
+          <button type="button" className="secondary-button" disabled={!hasValidCoordinates(restaurant)} title={!hasValidCoordinates(restaurant) ? "Map location pending" : undefined} onClick={() => onNavigate(restaurant)}><MapIcon size={16} /> View on map</button>
           <button type="button" className="secondary-button" onClick={onClose}>Close</button>
         </div>
     </section>
@@ -647,6 +787,10 @@ export default function DineOut() {
   const skipAutocompleteRef = useRef(false);
 
   const autocompleteRequestRef = useRef(0);
+  const autocompleteCacheRef = useRef({ query: "", results: [] });
+  const areaResolveAbortRef = useRef(null);
+  const pendingAreaSearchRef = useRef(false);
+  const [resolvingArea, setResolvingArea] = useState(false);
 
   /* ----------------------------------------------------------
 
@@ -657,6 +801,7 @@ export default function DineOut() {
   const [location, setLocation] = useState("");
 
   const [locationSelected, setLocationSelected] = useState(false);
+  const selectedAreaCityRef = useRef("");
 
   const [searchedLocation, setSearchedLocation] = useState("");
 
@@ -765,12 +910,15 @@ export default function DineOut() {
   const restaurantRequestRef = useRef(0);
 
   const restaurantAbortRef = useRef(null);
+  const searchedOnceRef = useRef(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
   useEffect(() => () => {
 
     restaurantRequestRef.current += 1;
 
     restaurantAbortRef.current?.abort();
+    areaResolveAbortRef.current?.abort();
 
   }, []);
 
@@ -778,11 +926,14 @@ export default function DineOut() {
 
   const [bookingRestaurant, setBookingRestaurant] = useState(null);
 
-  const [bookingDate, setBookingDate] = useState("");
-
-  const [bookingTime, setBookingTime] = useState("");
-
-  const [bookingGuests, setBookingGuests] = useState(3);
+  const [bookingInvitations, setBookingInvitations] = useState([]);
+  const [bookingInviteId, setBookingInviteId] = useState("");
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingListError, setBookingListError] = useState("");
+  const [bookingHasMore, setBookingHasMore] = useState(false);
+  const [bookingRefresh, setBookingRefresh] = useState(0);
+  const tableDialogRef = useRef(null);
+  const bookingTriggerRef = useRef(null);
 
   const [bookingNotes, setBookingNotes] = useState("");
 
@@ -791,6 +942,57 @@ export default function DineOut() {
   const [bookingError, setBookingError] = useState("");
 
   const [bookingSuccess, setBookingSuccess] = useState("");
+
+  const selectedBookingInvite = bookingInvitations.find(
+    invite => String(invite.dine_out_id) === bookingInviteId
+  );
+
+  useEffect(() => {
+    if (!bookingRestaurant) return;
+    const dialog = tableDialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+      const trigger = bookingTriggerRef.current;
+      if (trigger?.isConnected) requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+    };
+  }, [bookingRestaurant]);
+
+  useEffect(() => {
+    if (!bookingRestaurant) return;
+    const match = String(bookingRestaurant.id).match(/^foodkindl-(\d+)$/);
+    if (!match) return;
+    const controller = new AbortController();
+
+    setBookingLoading(true);
+    setBookingListError("");
+    api.get("/table-bookings/", {
+      params: { eligible_restaurant_id: Number(match[1]) },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(data?.results)) {
+        throw new Error("Booking invitations API returned an unexpected response. Update booking_api.py.");
+      }
+      const invitations = data.results.filter(item => item && item.dine_out_id);
+      setBookingInvitations(invitations);
+      setBookingHasMore(Boolean(data.has_more));
+      setBookingInviteId(previous => {
+        if (invitations.some(item => String(item.dine_out_id) === previous)) return previous;
+        const first = invitations.find(item => item.can_book === true) || invitations[0];
+        return first ? String(first.dine_out_id) : "";
+      });
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      setBookingInvitations([]);
+      setBookingInviteId("");
+      setBookingHasMore(false);
+      setBookingListError(error.response?.data?.detail || error.message || "Unable to load your invitations.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setBookingLoading(false);
+    });
+    return () => controller.abort();
+  }, [bookingRestaurant, bookingRefresh]);
 
   const [pageError, setPageError] = useState("");
 
@@ -1105,7 +1307,7 @@ export default function DineOut() {
 
     restaurants.forEach((restaurant) => {
 
-      if (restaurant?.name && hasValidCoordinates(restaurant)) {
+      if (restaurant?.name && (hasValidCoordinates(restaurant) || matchingPartnerArea(restaurant, searchedLocation))) {
 
         cuisineTokens(restaurant).forEach((token) => values.add(token));
 
@@ -1115,7 +1317,7 @@ export default function DineOut() {
 
     return [...values].sort((a, b) => a.localeCompare(b));
 
-  }, [restaurants]);
+  }, [restaurants, searchedLocation]);
 
   const visibleRestaurants = useMemo(() => {
 
@@ -1127,25 +1329,26 @@ export default function DineOut() {
 
       const name = String(restaurant?.name || restaurant?.tags?.name || "").trim();
 
-      if (!name || !hasValidCoordinates(restaurant)) return false;
-
-      const isPartner = restaurant.is_foodkindl_partner === true;
+      if (!name) return false;
+      const mapped = hasValidCoordinates(restaurant);
+      const isPartner = isRegisteredPartner(restaurant);
+      if (!mapped && !matchingPartnerArea(restaurant, searchedLocation)) return false;
 
       if (restaurantSource === "partner" && !isPartner) return false;
 
       if (restaurantSource === "other" && isPartner) return false;
 
-      const key = `${name.toLowerCase()}:${getLatitude(restaurant).toFixed(5)}:${getLongitude(restaurant).toFixed(5)}`;
+      const key = mapped
+        ? `${normalizedAreaText(name)}:${getLatitude(restaurant).toFixed(5)}:${getLongitude(restaurant).toFixed(5)}`
+        : `unmapped:${restaurant.id || normalizedAreaText(name + " " + (restaurant.address || restaurant.locality || ""))}`;
 
       if (seen.has(key)) return false;
 
-      const amenity = String(restaurant?.amenity || restaurant?.tags?.amenity || restaurant?.category || "").toLowerCase();
+      const amenity = String(restaurant?.amenity || restaurant?.tags?.amenity || restaurant?.restaurant_type || restaurant?.category || "").toLowerCase();
 
       const cuisineValues = cuisineTokens(restaurant);
 
       const cuisineText = cuisineValues.join(" ");
-
-      const vegetarian = String(restaurant?.diet_vegetarian ?? restaurant?.tags?.["diet:vegetarian"] ?? "").toLowerCase();
 
       const matchesType = placeType === "all" ||
 
@@ -1155,15 +1358,16 @@ export default function DineOut() {
 
       const matchesFood = foodFilter === "all" ||
 
-        (foodFilter === "veg" && ["yes", "only"].includes(vegetarian));
+        (foodFilter === "veg" && (listingSupportsVegetarian(restaurant) || listingSupportsVegan(restaurant))) ||
+        (foodFilter === "vegan" && listingSupportsVegan(restaurant));
 
       const matchesCuisine =
         cuisine === "All cuisines" ||
-        cuisineValues.includes(cuisine) ||
+        cuisineValues.includes(String(cuisine).replaceAll("_", " ").toLowerCase()) ||
         (restaurant.source === "google" && cuisine !== "All cuisines");
       const matchesOpen = !openNowOnly || openNowStatus(restaurant) === true;
 
-      const matchesSearch = !query || `${name} ${cuisineText}`.toLowerCase().includes(query);
+      const matchesSearch = restaurant.source === "google" || !query || `${name} ${cuisineText}`.toLowerCase().includes(query);
       const numericRating = Number(restaurant?.rating);
       const matchesRating = minimumRating === 0 || (restaurant?.rating != null && Number.isFinite(numericRating) && numericRating >= minimumRating);
 
@@ -1176,10 +1380,17 @@ export default function DineOut() {
     }).sort((a, b) => {
       if (restaurantSort === "rating") return (Number(b.rating) || 0) - (Number(a.rating) || 0) || (Number(b.review_count) || 0) - (Number(a.review_count) || 0);
       if (restaurantSort === "reviews") return (Number(b.review_count) || 0) - (Number(a.review_count) || 0);
-      return (Number(a.distance_km) || 0) - (Number(b.distance_km) || 0);
+      if (restaurantSort === "partner_first" && isRegisteredPartner(a) !== isRegisteredPartner(b)) {
+        return isRegisteredPartner(a) ? -1 : 1;
+      }
+      const distanceA = restaurantDistanceForSort(a);
+      const distanceB = restaurantDistanceForSort(b);
+      return distanceA === distanceB ? 0 : distanceA < distanceB ? -1 : 1;
     });
 
-  }, [restaurants, searchedRestaurantQuery, placeType, foodFilter, cuisine, selectedPredictedCuisine, restaurantSource, minimumRating, restaurantSort, openNowOnly]);
+  }, [restaurants, searchedRestaurantQuery, placeType, foodFilter, cuisine, selectedPredictedCuisine, restaurantSource, minimumRating, restaurantSort, openNowOnly, searchedLocation]);
+
+  const mappedRestaurants = useMemo(() => visibleRestaurants.filter(hasValidCoordinates), [visibleRestaurants]);
 
   useEffect(() => {
 
@@ -1221,6 +1432,7 @@ export default function DineOut() {
 
       try {
 
+        if (controller.signal.aborted || requestNumber !== autocompleteRequestRef.current) return;
         setLocationLoading(true);
 
         const response = await api.get("/dineout/locations/autocomplete/", {
@@ -1243,19 +1455,15 @@ export default function DineOut() {
 
         }
 
-        const results = Array.isArray(response.data)
-
-          ? response.data
-
-          : response.data?.results || [];
-
+        const results = autocompleteRows(response.data);
+        autocompleteCacheRef.current = { query, results };
         setLocationSuggestions(results);
 
       } catch (requestError) {
 
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || requestNumber !== autocompleteRequestRef.current) return;
 
-        setPageError(requestError.response?.data?.detail || "Location search is unavailable.");
+        setPageError(requestError.response?.data?.detail || "Location suggestions are unavailable. You can try Search Restaurants again.");
 
         if (requestNumber === autocompleteRequestRef.current) {
 
@@ -1291,163 +1499,109 @@ export default function DineOut() {
 
   ---------------------------------------------------------- */
 
-  async function fetchRestaurants(
-
-    latitude = coordinates.latitude,
-
-    longitude = coordinates.longitude,
-
-    selectedCuisine = cuisine,
-
-    sourceOverride = restaurantSource,
-    queryOverride = restaurantQuery,
-
-  ) {
-
+  async function fetchRestaurants(selection, source, query) {
     const requestId = ++restaurantRequestRef.current;
-
     restaurantAbortRef.current?.abort();
-
     const controller = new AbortController();
-
     restaurantAbortRef.current = controller;
+    const current = () => !controller.signal.aborted &&
+      requestId === restaurantRequestRef.current;
+
+    searchedOnceRef.current = true;
+    setHasSearched(true);
+    setRestaurantLoading(true);
+    setRestaurants([]);
+    setPageError("");
+    setSearchCoverage("");
+    setSelectedRestaurant(null);
+    setHighlightedRestaurant(null);
 
     try {
+      const hasLocation = Boolean(selection?.hasLocation);
+      const sourceLabel = source === "partner" ? "FoodKindl Partners" : "Google Maps Restaurants";
+      const selectedCuisineLabel = cuisine !== "All cuisines" ? cuisine : "";
+      const foodText = cuisineDescription.trim();
+      const combinedText = [foodText, selectedCuisineLabel, query].filter(Boolean).join(" ").trim();
+      const searchText = source === "other" && (foodText || selectedCuisineLabel)
+        ? (/\brestaurants?\b/i.test(combinedText) ? combinedText : `${combinedText} restaurants`)
+        : query;
+      const params = {
+        source,
+        limit: 100,
+        search: searchText,
+        ...(hasLocation ? {
+          latitude: selection.latitude,
+          longitude: selection.longitude,
+          radius: radiusKm * 1000,
+          ...(source === "partner" && selection.area !== "Current location" ? {
+            area: selection.area,
+            ...(selection.city ? { area_city: selection.city } : {}),
+          } : {}),
+        } : {}),
+        ...(source === "partner" && selectedCuisineLabel ? { cuisine: selectedCuisineLabel } : {}),
+      };
 
-      setRestaurantLoading(true);
+      if (hasLocation && !hasValidCoordinates(selection)) {
+        throw new Error("LOCATION_INVALID");
+      }
 
-      setRestaurants([]);
-
-      setPageError("");
-
-      const selectedCuisineLabel =
-        selectedCuisine && selectedCuisine !== "All cuisines"
-          ? selectedCuisine
-          : "";
-      const cravingDescription = cuisineDescription.trim();
-      const googleCuisineSearch = sourceOverride !== "partner" && Boolean(
-        selectedCuisineLabel || cravingDescription
-      );
-      const combinedSearchText = [
-        cravingDescription,
-        selectedCuisineLabel,
-        queryOverride.trim(),
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const googleSearchText = googleCuisineSearch && combinedSearchText
-        ? (/\brestaurants?\b/i.test(combinedSearchText)
-            ? combinedSearchText
-            : `${combinedSearchText} restaurants`)
-        : queryOverride.trim();
+      if (searchText.length > 100) {
+        setPageError("Shorten the restaurant or food search to 100 characters or fewer.");
+        return;
+      }
+      setSearchCoverage(`Searching ${sourceLabel}${hasLocation ? ` within ${radiusKm} km` : ""}…`);
 
       const response = await api.get("/dineout/restaurants/recommendations/", {
-
+        params,
         signal: controller.signal,
-
-        timeout: 35000,
-
-        params: {
-          // Location is optional when searching for a restaurant by name.
-          ...(locationSelected ? {
-            latitude,
-            longitude,
-            radius: radiusKm * 1000,
-          } : {}),
-          limit: 100,
-          source: !locationSelected ? "other" : sourceOverride,
-          search: googleCuisineSearch ? googleSearchText : queryOverride.trim(),
-          ...(sourceOverride === "partner" && selectedCuisineLabel
-            ? { cuisine: selectedCuisine }
-            : {}),
-        },
-
+        timeout: 45000,
       });
+      if (!current()) return;
 
-      if (controller.signal.aborted || requestId !== restaurantRequestRef.current) return;
-
-      const results = Array.isArray(response.data)
-
-        ? response.data : response.data?.results || response.data?.restaurants || [];
-
-      // Diagnostic: inspect the actual API URL and partner rows in the browser console.
-
-      setRestaurants(results);
-
-      const visibleSearchText =
-        [cravingDescription, queryOverride.trim()].filter(Boolean).join(" ") ||
-        selectedCuisineLabel;
-      setSearchedRestaurantQuery(queryOverride.trim());
-
-      // Keep the selected cuisine when refreshing search results.
-
-      const searchedMetres = Number(response.data?.searched_radius_metres);
-
-      const mappedCount = Number(response.data?.mapped_places_in_area);
-
-      const areaMessage = locationSelected
-        ? `Search radius: ${radiusKm} km. ${visibleSearchText ? `Searching for ${visibleSearchText}.` : "Showing nearby restaurants."}`
-        : `Google Places search: ${visibleSearchText}. Results are not restricted to a radius.`;
-      if (!locationSelected && results.length && hasValidCoordinates(results[0])) {
-        setMapCenter([getLatitude(results[0]), getLongitude(results[0])]);
+      const rawRows = Array.isArray(response.data) ? response.data :
+        response.data?.results ?? response.data?.restaurants;
+      if (!Array.isArray(rawRows)) {
+        setPageError("The restaurant service returned an unexpected response. Check the recommendations API.");
+        setSearchCoverage("");
+        return;
       }
-
-      const partnerCount = results.filter((r) => r.is_foodkindl_partner).length;
-
-      setSearchCoverage(`${areaMessage} ${partnerCount} FoodKindl Partner${partnerCount === 1 ? "" : "s"} and ${results.length - partnerCount} other restaurants returned.`);
-
-      setSelectedRestaurant(null);
-
-      setHighlightedRestaurant(null);
-
-      if (results.length === 0) {
-
-        setPageError("Google Places returned no restaurants or cafés here. Try another location or radius.");
-
+      const rows = rawRows.filter(row => row && typeof row === "object" &&
+        (source === "partner" ? isRegisteredPartner(row) : !isRegisteredPartner(row)));
+      setRestaurants(rows);
+      if (!hasLocation) {
+        const first = rows.find(hasValidCoordinates);
+        if (first) setMapCenter([getLatitude(first), getLongitude(first)]);
       }
-
-    } catch (requestError) {
-
-      if (controller.signal.aborted || requestId !== restaurantRequestRef.current) return;
-
-      console.error(
-
-        "Restaurant search error:",
-
-        {
-
-          url: `${requestError.config?.baseURL || ""}${requestError.config?.url || ""}`,
-
-          status: requestError.response?.status,
-
-          response: requestError.response?.data,
-
-          message: requestError.message,
-
-        },
-
-      );
-
-      setRestaurants([]);
-
+      setSearchCoverage(`${rows.length} ${source === "partner" ? "FoodKindl partner" : "Google Maps restaurant"}${rows.length === 1 ? "" : "s"} found${hasLocation ? ` within your ${radiusKm} km search` : ""}.`);
+      if (response.data?.warning) setPageError(String(response.data.warning));
+    } catch (error) {
+      if (!current()) return;
       setSearchCoverage("");
-
-      setSelectedRestaurant(null);
-
-      setHighlightedRestaurant(null);
-
-      setPageError(
-
-        requestError.response?.data?.detail || "Restaurant search could not finish. Please try again.",
-
-      );
-
+      setPageError(error?.message === "LOCATION_INVALID"
+        ? "Your location coordinates are invalid. Select your area again or use your current location."
+        : restaurantRequestError(error));
+      console.error("Dine Out recommendations failed:", error?.response?.status || error?.message);
     } finally {
-
-      if (requestId === restaurantRequestRef.current) setRestaurantLoading(false);
-
+      if (current()) setRestaurantLoading(false);
     }
+  }
 
+  function changeRestaurantSource(nextSource) {
+    if (nextSource === restaurantSource) return;
+    const shouldSearch = searchedOnceRef.current;
+    cancelAreaResolution();
+    restaurantRequestRef.current += 1;
+    restaurantAbortRef.current?.abort();
+    setRestaurantLoading(false);
+    setRestaurantSource(nextSource);
+    setRestaurants([]);
+    setPageError("");
+    setSearchCoverage("");
+    setSelectedRestaurant(null);
+    setHighlightedRestaurant(null);
+    if (shouldSearch) {
+      void searchPlaces(nextSource);
+    }
   }
 
   /* ----------------------------------------------------------
@@ -1456,68 +1610,38 @@ export default function DineOut() {
 
   ---------------------------------------------------------- */
 
-  async function selectLocation(place) {
-
-    restaurantRequestRef.current += 1;
-
-    restaurantAbortRef.current?.abort();
-
-    setRestaurantLoading(false);
-
-    const latitude = Number(place.latitude ?? place.lat);
-
-    const longitude = Number(place.longitude ?? place.lon);
-
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-
-      setPageError("This location has invalid coordinates.");
-
-      return;
-
+  function selectLocation(place) {
+    const selection = locationSelection(place);
+    if (!selection) {
+      setPageError("This location does not have valid coordinates. Choose another suggestion.");
+      return null;
     }
 
-    const locationName =
-
-      place.name ||
-
-      place.display_name ||
-
-      place.location_label ||
-
-      "Selected location";
-
+    cancelAreaResolution();
+    searchedOnceRef.current = false;
+    setHasSearched(false);
+    setSearchCoverage("");
+    restaurantRequestRef.current += 1;
+    restaurantAbortRef.current?.abort();
+    setRestaurantLoading(false);
     autocompleteRequestRef.current += 1;
-
     skipAutocompleteRef.current = true;
 
-    setLocation(locationName);
-
+    selectedAreaCityRef.current = selection.city;
+    setLocation(selection.area);
     setLocationSuggestions([]);
-
     setLocationLoading(false);
-
-    setCoordinates({
-
-      latitude,
-
-      longitude,
-
-    });
-
-    setMapCenter([latitude, longitude]);
-
+    setCoordinates({ latitude: selection.latitude, longitude: selection.longitude });
+    setMapCenter([selection.latitude, selection.longitude]);
     setLocationSelected(true);
-
     setRestaurants([]);
-
     setSelectedRestaurant(null);
-
     setHighlightedRestaurant(null);
-
     setSearchedLocation("");
     setGpsNotice("");
     setGpsOrigin(null);
-
+    setPageError("");
+    return selection;
   }
 
   /* ----------------------------------------------------------
@@ -1527,6 +1651,15 @@ export default function DineOut() {
   ---------------------------------------------------------- */
 
   function handleLocationChange(event) {
+    cancelAreaResolution();
+    autocompleteRequestRef.current += 1;
+    autocompleteCacheRef.current = { query: "", results: [] };
+    setLocationSuggestions([]);
+    setLocationLoading(false);
+    selectedAreaCityRef.current = "";
+    searchedOnceRef.current = false;
+    setHasSearched(false);
+    setSearchCoverage("");
 
     restaurantRequestRef.current += 1;
 
@@ -1555,6 +1688,12 @@ export default function DineOut() {
   }
 
   function clearLocation() {
+    cancelAreaResolution();
+    autocompleteCacheRef.current = { query: "", results: [] };
+    selectedAreaCityRef.current = "";
+    searchedOnceRef.current = false;
+    setHasSearched(false);
+    setSearchCoverage("");
 
     restaurantRequestRef.current += 1;
 
@@ -1595,6 +1734,7 @@ export default function DineOut() {
   ---------------------------------------------------------- */
 
   function useCurrentLocation() {
+    cancelAreaResolution();
     // GPS is optional: users can always select a city/area manually.
     setPageError("");
     setGpsNotice("");
@@ -1621,11 +1761,15 @@ export default function DineOut() {
         }
 
         // Cancel older searches only after GPS succeeded, preserving manual search on failure.
+        searchedOnceRef.current = false;
+        setHasSearched(false);
+        setSearchCoverage("");
         restaurantRequestRef.current += 1;
         restaurantAbortRef.current?.abort();
         setRestaurantLoading(false);
         autocompleteRequestRef.current += 1;
         skipAutocompleteRef.current = true;
+        selectedAreaCityRef.current = "";
         setLocation("Current location");
         setLocationSuggestions([]);
         setCoordinates({ latitude, longitude });
@@ -1658,30 +1802,116 @@ export default function DineOut() {
     );
   }
 
-  async function searchPlaces() {
-    const hasSelectedCuisine = cuisine !== "All cuisines";
-    const nameOrFoodQuery = restaurantQuery.trim() || cuisineDescription.trim();
+  function cancelAreaResolution() {
+    areaResolveAbortRef.current?.abort();
+    areaResolveAbortRef.current = null;
+    pendingAreaSearchRef.current = false;
+    setResolvingArea(false);
+  }
 
-    if (
-      !locationSelected &&
-      !nameOrFoodQuery &&
-      !hasSelectedCuisine
-    ) {
-      setPageError("Select a location or describe a food/restaurant to search.");
+  async function resolveTypedArea(query) {
+    const controller = new AbortController();
+    areaResolveAbortRef.current?.abort();
+    areaResolveAbortRef.current = controller;
+    const current = () => areaResolveAbortRef.current === controller && !controller.signal.aborted;
+    autocompleteRequestRef.current += 1;
+    setResolvingArea(true);
+    setLocationLoading(false);
+    setPageError("");
+    pendingAreaSearchRef.current = false;
+
+    try {
+      const cached = autocompleteCacheRef.current;
+      let results = cached.query === query && cached.results.length ? cached.results : null;
+      if (!results) {
+        const response = await api.get("/dineout/locations/autocomplete/", {
+          signal: controller.signal,
+          timeout: 15000,
+          params: { q: query, limit: 8 },
+        });
+        if (!current()) return null;
+        results = autocompleteRows(response.data);
+        autocompleteCacheRef.current = { query, results };
+      }
+      if (!current()) return null;
+
+      const selected = chooseTypedArea(results, query);
+      if (selected) return selected;
+      setLocationSuggestions(results);
+      if (results.length) {
+        pendingAreaSearchRef.current = true;
+        setPageError("Choose the correct area from the suggestions above to continue your restaurant search.");
+      } else {
+        setPageError(`No matching location found for "${query}". Try adding the city or PIN code.`);
+      }
+      return null;
+    } catch (error) {
+      if (current()) setPageError(`Could not find your typed location. ${restaurantRequestError(error)}`);
+      return null;
+    } finally {
+      if (areaResolveAbortRef.current === controller) {
+        areaResolveAbortRef.current = null;
+        setResolvingArea(false);
+      }
+    }
+  }
+
+  async function searchPlaces(sourceOverride = restaurantSource, explicitSelection = null) {
+    try {
+      await runRestaurantSearch(sourceOverride, explicitSelection);
+    } catch (error) {
+      setRestaurantLoading(false);
+      setResolvingArea(false);
+      setSearchCoverage("");
+      setPageError("Restaurant search could not start. Please try again. Check the browser console if this continues.");
+      console.error("Dine Out search could not start:", error);
+    }
+  }
+
+  async function runRestaurantSearch(sourceOverride, explicitSelection) {
+    if (areaResolveAbortRef.current) {
+      setPageError("Still finding your area. Please wait or choose a suggestion.");
       return;
     }
-    if (!locationSelected && nameOrFoodQuery && nameOrFoodQuery.length < 2) {
+    setPageError("");
+    let selection = explicitSelection || (locationSelected ? {
+      hasLocation: true,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      area: location,
+      city: selectedAreaCityRef.current,
+    } : null);
+
+    const typedArea = location.trim();
+    if (!selection && typedArea) {
+      if (typedArea.length < 3) {
+        setPageError("Enter at least three characters for the city, area or landmark.");
+        return;
+      }
+      const place = await resolveTypedArea(typedArea);
+      if (!place) return;
+      // React state updates are asynchronous. Use the returned coordinates
+      // directly for this request instead of waiting for the next render.
+      selection = selectLocation(place);
+      if (!selection) return;
+    }
+
+    const hasSelectedCuisine = cuisine !== "All cuisines";
+    const nameOrFoodQuery = restaurantQuery.trim() || cuisineDescription.trim();
+    if (!selection && !nameOrFoodQuery && !hasSelectedCuisine) {
+      setPageError("Enter an area, use your current location or enter a restaurant name.");
+      return;
+    }
+    if (!selection && nameOrFoodQuery && nameOrFoodQuery.length < 2) {
       setPageError("Enter at least two characters for the food or restaurant search.");
       return;
     }
-    // Name-only discovery uses other restaurants; partner discovery requires a selected area.
-    if (!locationSelected && restaurantSource === "partner") {
-      setPageError("Choose an area suggestion to search FoodKindl Partner restaurants, or switch to Other Restaurants for a name-only search.");
+    if (!selection && sourceOverride === "partner") {
+      setPageError("Enter an area to find FoodKindl Partners, or switch to Google Maps Restaurants for a name-only search.");
       return;
     }
 
     setLocationSuggestions([]);
-
     const foodQuery = cuisineDescription.trim() || restaurantQuery.trim();
     setSearchedFoodQuery(foodQuery);
     if (foodQuery) {
@@ -1694,12 +1924,15 @@ export default function DineOut() {
       setFoodDescriptionLoading(false);
     }
 
-    setSearchedLocation(locationSelected ? location : "");
-
+    setSearchedLocation(selection?.area || "");
     setSearchedRestaurantQuery(restaurantQuery);
+    await fetchRestaurants(selection, sourceOverride, restaurantQuery.trim());
+  }
 
-    await fetchRestaurants(coordinates.latitude, coordinates.longitude, cuisine);
-
+  function handleLocationSuggestion(place) {
+    const continueSearch = pendingAreaSearchRef.current;
+    const selection = selectLocation(place);
+    if (selection && continueSearch) void searchPlaces(restaurantSource, selection);
   }
 
   function openRestaurantDetails(restaurant) {
@@ -1747,65 +1980,120 @@ export default function DineOut() {
 
   ---------------------------------------------------------- */
 
+  function openTableBooking(restaurant, preferredInviteId = "") {
+    if (
+      restaurant?.is_foodkindl_partner !== true ||
+      !restaurant.accepts_foodkindl_booking ||
+      !/^foodkindl-\d+$/.test(String(restaurant.id))
+    ) {
+      setPageError("Table booking is only available for enabled FoodKindl Partners.");
+      return;
+    }
+    bookingTriggerRef.current = document.activeElement;
+    setBookingSuccess("");
+    setBookingError("");
+    setBookingListError("");
+    setBookingInvitations([]);
+    setBookingInviteId(preferredInviteId ? String(preferredInviteId) : "");
+    setBookingHasMore(false);
+    setBookingLoading(true);
+    setBookingNotes("");
+    setBookingRestaurant(restaurant);
+  }
+
+  function closeTableBooking() {
+    if (!bookingSubmitting) setBookingRestaurant(null);
+  }
+
+  function formatBookingDate(value) {
+    if (!value) return "—";
+    const parts = String(value).split("-");
+    if (parts.length !== 3) return value;
+    const [year, month, day] = parts.map(Number);
+    return new Intl.DateTimeFormat("en-IN", {
+      day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+    }).format(new Date(Date.UTC(year, month - 1, day)));
+  }
+
+  function formatBookingTime(value) {
+    const match = String(value || "").match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return "—";
+    const hour = Number(match[1]);
+    return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
+  }
+
   async function submitTableBooking(event) {
-
     event.preventDefault();
-
     setBookingError("");
 
-    if (bookingRestaurant?.is_foodkindl_partner !== true || !bookingRestaurant?.accepts_foodkindl_booking) { setBookingError("Table booking is only available for enabled FoodKindl partners."); return; }
-
-    const idMatch = String(bookingRestaurant?.id || "").match(/^foodkindl-(\d+)$/);
-
-    if (!idMatch) {
-
-      setBookingError("Only registered FoodKindl restaurants can accept bookings.");
-
+    if (bookingSubmitting || bookingLoading) return;
+    if (
+      bookingRestaurant?.is_foodkindl_partner !== true ||
+      !bookingRestaurant.accepts_foodkindl_booking
+    ) {
+      setBookingError("Table booking is only available for enabled FoodKindl Partners.");
       return;
+    }
 
+    const invite = selectedBookingInvite;
+    const id = Number(invite?.dine_out_id);
+    if (!invite || invite.can_book !== true || !Number.isSafeInteger(id) || id <= 0) {
+      setBookingError(invite?.detail || "Choose an eligible Dine & Connect invitation.");
+      return;
     }
 
     try {
-
       setBookingSubmitting(true);
+      // Recheck immediately before submitting. Date, time and guest count
+      // are derived from the invitation on the server, not editable fields.
+      const { data: eligibility } = await api.get(`/table-bookings/eligibility/${id}/`);
+      if (eligibility?.can_book !== true) {
+        setBookingError(eligibility?.detail || "This invitation is not eligible for booking.");
+        setBookingRefresh(previous => previous + 1);
+        return;
+      }
+      if (String(eligibility.restaurant_id) !== String(bookingRestaurant.id).slice("foodkindl-".length)) {
+        setBookingError("This invitation belongs to a different restaurant.");
+        return;
+      }
+
+      const reviewedCount = Number(invite.guest_count);
+      if (
+        !Number.isSafeInteger(reviewedCount) ||
+        reviewedCount < 2 ||
+        Number(eligibility.guest_count) !== reviewedCount
+      ) {
+        setBookingError("Your group has changed. Review the updated guest count and confirm again.");
+        setBookingRefresh(previous => previous + 1);
+        return;
+      }
 
       const response = await api.post("/table-bookings/", {
-
-        restaurant: Number(idMatch[1]),
-
-        booking_date: bookingDate,
-
-        booking_time: bookingTime,
-
-        guest_count: Number(bookingGuests),
-
-        special_request: bookingNotes,
-
+        dine_out_id: id,
+        expected_guest_count: reviewedCount,
+        special_request: bookingNotes.trim(),
       });
 
       setBookingRestaurant(null);
-
       setBookingSuccess(`Booking request sent. Reference: ${response.data.booking_reference}. Await partner confirmation.`);
-
     } catch (error) {
-
       const data = error.response?.data;
-
       setBookingError(typeof data?.detail === "string" ? data.detail :
-
-        data ? Object.entries(data).map(([k,v]) => `${k}: ${Array.isArray(v) ? v.join(" ") : v}`).join(" | ") :
-
+        data ? Object.entries(data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(" ") : v}`).join(" | ") :
         "Could not send booking request.");
-
+      if ([400, 404, 409].includes(error.response?.status)) {
+        setBookingRefresh(previous => previous + 1);
+      }
     } finally {
-
       setBookingSubmitting(false);
-
     }
-
   }
 
   function chooseRestaurant(restaurant) {
+    if (!hasValidCoordinates(restaurant)) {
+      setPageError("This FoodKindl partner's map location is pending. You can view its details or request a table if enabled.");
+      return;
+    }
 
     setSelectedRestaurant(restaurant);
 
@@ -2197,8 +2485,8 @@ export default function DineOut() {
             <div className="fk-side-group">
               <span className="fk-side-label">Restaurant source</span>
               <div className="fk-side-choice fk-side-source">
-                <button type="button" className={restaurantSource === "partner" ? "active" : ""} aria-pressed={restaurantSource === "partner"} onClick={() => setRestaurantSource("partner")}>FoodKindl Partners</button>
-                <button type="button" className={restaurantSource === "other" ? "active" : ""} aria-pressed={restaurantSource === "other"} onClick={() => setRestaurantSource("other")}>Other Restaurants</button>
+                <button type="button" className={restaurantSource === "partner" ? "active" : ""} aria-pressed={restaurantSource === "partner"} onClick={() => changeRestaurantSource("partner")}>FoodKindl Partners</button>
+                <button type="button" className={restaurantSource === "other" ? "active" : ""} aria-pressed={restaurantSource === "other"} onClick={() => changeRestaurantSource("other")}>Google Maps Restaurants</button>
               </div>
             </div>
             <div className="fk-side-group">
@@ -2224,7 +2512,7 @@ export default function DineOut() {
             <div className="fk-side-group">
               <span className="fk-side-label">Food preference</span>
               <div className="fk-side-choice">
-                {[["all", "All"], ["veg", "Vegetarian options"]].map(([value,label]) => (
+                {[["all", "All"], ["veg", "Vegetarian options"], ["vegan", "Vegan options"]].map(([value,label]) => (
                   <button type="button" key={value} className={foodFilter === value ? "active" : ""} aria-pressed={foodFilter === value} onClick={() => setFoodFilter(value)}>{label}</button>
                 ))}
               </div>
@@ -2332,7 +2620,14 @@ export default function DineOut() {
               <input type="range" min="1" max="10" step="1" value={radiusKm} onChange={e => setRadiusKm(Number(e.target.value))} />
             </label>
             <button type="button" className="fk-side-reset" onClick={() => {
-              setRestaurantSource("other"); setPlaceType("all"); setOpenNowOnly(false);
+              cancelAreaResolution();
+              restaurantRequestRef.current += 1;
+              restaurantAbortRef.current?.abort();
+              searchedOnceRef.current = false;
+              setHasSearched(false);
+              setRestaurantLoading(false); setRestaurants([]); setSearchCoverage(""); setPageError("");
+              setHighlightedRestaurant(null); setSelectedRestaurant(null); setSearchedLocation("");
+              setPlaceType("all"); setOpenNowOnly(false);
               setMinimumRating(0); setFoodFilter("all"); setCuisine("All cuisines");
               setCuisineDescription(""); setPredictedCuisines([]); setSelectedPredictedCuisine("");
               setRadiusKm(5);
@@ -2399,6 +2694,7 @@ export default function DineOut() {
                 <div className="location-input-wrap">
                   <MapPin size={19}/>
                   <input id="fk-area-input" type="text" value={location} onChange={handleLocationChange}
+                    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void searchPlaces(); } }}
                     placeholder="e.g. Indiranagar, Bengaluru" autoComplete="off"/>
                   {location && <button type="button" className="icon-button" onClick={clearLocation} aria-label="Clear location"><X size={18}/></button>}
                 </div>
@@ -2410,16 +2706,21 @@ export default function DineOut() {
               {gpsLoading && <p className="search-status" role="status">Detecting your location...</p>}
               {!gpsLoading && gpsNotice && <p className="fk-location-success" role="status">📍 {gpsNotice}</p>}
               {!gpsLoading && locationSelected && !gpsNotice && <p className="fk-location-success" role="status">✓ Area selected. Search nearby restaurants below.</p>}
-              {locationLoading && <p className="search-status" role="status">Finding areas...</p>}
+              {(locationLoading || resolvingArea) && <p className="search-status" role="status">Finding matching areas...</p>}
               {locationSuggestions.length > 0 && <div className="location-suggestions">
                 {locationSuggestions.map((place, index) => <button key={place.id || index}
-                  type="button" className="location-suggestion" onClick={() => selectLocation(place)}>
+                  type="button" className="location-suggestion" onClick={() => handleLocationSuggestion(place)}>
                   <MapPin size={18}/><span><strong>{place.name || place.display_name}</strong>
                   <small>{place.display_name || ""}</small></span>
                 </button>)}
               </div>}
               {!locationSelected && !gpsLoading && !locationLoading && !pageError && (
-                <p className="fk-help-text">Location is optional. Search by area or restaurant name.</p>
+                <p className="fk-help-text">{restaurantSource === "partner" ? "Choose an area to find registered FoodKindl partners." : "Search by area or restaurant name."}</p>
+              )}
+              {restaurantSource === "partner" && (
+                <p className="fk-help-text" style={{ color: "#a5d7a3", fontWeight: 600 }}>
+                  Enjoy immediate table reservation at FoodKindl Partner restaurants.
+                </p>
               )}
             </div>
             <div className="fk-discovery-name">
@@ -2427,7 +2728,7 @@ export default function DineOut() {
               <div className="fk-name-search"><Search size={18}/>
                 <input id="fk-restaurant-input" type="search" value={restaurantQuery}
                   onChange={e => setRestaurantQuery(e.target.value)}
-                  onKeyDown={e => { if (e.key === "Enter") void searchPlaces(); }}
+                  onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void searchPlaces(); } }}
                   placeholder="Search restaurant name, cuisine or keyword"/>
               </div>
               <p className="fk-help-text">Leave blank to discover restaurants in your selected area.</p>
@@ -2441,10 +2742,16 @@ export default function DineOut() {
               {" "}then press <strong>Search Restaurants</strong>.
             </p>
           )}
-          <button className="primary-button fk-search-submit" type="button" onClick={searchPlaces}
-            disabled={restaurantLoading} aria-busy={restaurantLoading}>
-            <Search size={18}/>{restaurantLoading ? "Searching restaurants..." : "Search Restaurants"}
+          <button id="fk-dineout-search-button" className="primary-button fk-search-submit" type="button"
+            onClick={() => void searchPlaces()}
+            disabled={restaurantLoading || resolvingArea || gpsLoading} aria-busy={restaurantLoading || resolvingArea}
+            aria-describedby={pageError ? "fk-search-feedback" : undefined}>
+            <Search size={18}/>{resolvingArea ? "Finding area..." : restaurantLoading ? "Searching restaurants..." : "Search Restaurants"}
           </button>
+          {pageError && (
+            <p id="fk-search-feedback" role="alert" style={{ marginTop: 12, padding: "12px 14px", border: "1px solid #c86f48",
+              borderRadius: 10, color: "#ffe0d0", background: "#45251c", lineHeight: 1.5 }}>{pageError}</p>
+          )}
         </section>
       </div>
 
@@ -2455,16 +2762,6 @@ export default function DineOut() {
         source={foodDescriptionSource}
         loading={foodDescriptionLoading}
       />
-
-      {pageError && (
-
-        <div className="error-message" role="alert">
-
-          {pageError}
-
-        </div>
-
-      )}
 
       <section className="results-layout">
 
@@ -2504,23 +2801,30 @@ export default function DineOut() {
 
             <div className="empty-state">
 
-              {restaurantSource === "partner" && restaurants.length === 0
+              {openNowOnly && restaurants.length > 0 ? "Open now is enabled. Turn it off to check for matching restaurants with closed or unknown hours." : pageError ? "Restaurant results are unavailable or do not match the current filters." :
+                restaurantSource === "partner" && restaurants.length === 0 && hasSearched
 
                 ? "No FoodKindl Partner restaurants found in this area. Try a different location or radius."
 
-                : restaurantSource === "partner" && !restaurants.some((r) => r.is_foodkindl_partner)
+                : restaurantSource === "partner" && hasSearched && !restaurants.some(isRegisteredPartner)
 
                   ? "No registered FoodKindl Partner restaurants found within the searched radius."
 
-                : restaurants.length > 0 && foodFilter === "veg"
+                : restaurants.length > 0 && (foodFilter === "veg" || foodFilter === "vegan")
 
-                  ? "No restaurants here have confirmed vegetarian options in the listing provider. Try All to see places with unknown dietary details."
+                  ? "No restaurants here have confirmed options for this food preference. Try All to see places with unknown dietary details."
 
                   : restaurants.length > 0
 
                     ? "No restaurants match these filters. Try another cuisine or place type."
 
-                    : "Enter an area or restaurant name, then press Search Restaurants."}
+                    : hasSearched ? "No restaurants were returned for this search. Try another area or radius."
+                      : "Enter an area or restaurant name, then press Search Restaurants."}
+              {openNowOnly && restaurants.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <button type="button" className="secondary-button" onClick={() => setOpenNowOnly(false)}>Show restaurants regardless of opening hours</button>
+                </div>
+              )}
 
             </div>
 
@@ -2560,11 +2864,7 @@ export default function DineOut() {
 
                 {restaurant.is_foodkindl_partner && (
 
-                  <span className="fk-partner-label" style={{ display: "inline-block", marginBottom: 8, padding: "5px 10px", borderRadius: 12, border: "1px solid #d95d38", color: "#ffb39b", fontWeight: 700, fontSize: 12 }}>
-
-                    FoodKindl Partner
-
-                  </span>
+                  <DineOutPartnerOffer restaurant={restaurant} />
 
                 )}
 
@@ -2574,17 +2874,22 @@ export default function DineOut() {
 
                   {(restaurant.amenity || restaurant.tags?.amenity) && <span>{restaurant.amenity || restaurant.tags.amenity}</span>}
 
-                  {["yes", "only"].includes(String(restaurant.diet_vegetarian ?? restaurant.tags?.["diet:vegetarian"]).toLowerCase()) && <span>Vegetarian options</span>}
+                  {listingSupportsVegetarian(restaurant) && <span>Vegetarian options</span>}
+                  {listingSupportsVegan(restaurant) && <span>Vegan options</span>}
+                  {!hasValidCoordinates(restaurant) && <span>Address match · map location pending</span>}
 
                 </div>
 
+                {isRegisteredPartner(restaurant) && (restaurant.address || restaurant.locality) && (
+                  <p>{restaurant.address || restaurant.locality}</p>
+                )}
                 <RestaurantListingCredit restaurant={restaurant} />
 
                 <div className="restaurant-actions">
 
-                  {restaurantSource === "partner" && restaurant.is_foodkindl_partner === true && restaurant.accepts_foodkindl_booking && /^foodkindl-\d+$/.test(String(restaurant.id)) && <button type="button" className="primary-button" onClick={event=>{event.stopPropagation();setBookingError("");setBookingRestaurant(restaurant);}}>Request a table</button>}
+                  {restaurant.is_foodkindl_partner === true && restaurant.accepts_foodkindl_booking && /^foodkindl-\d+$/.test(String(restaurant.id)) }
 
-                  {restaurantSource === "partner" && restaurant.is_foodkindl_partner && !restaurant.accepts_foodkindl_booking && (
+                  {restaurant.is_foodkindl_partner && !restaurant.accepts_foodkindl_booking && (
 
                     <span style={{ fontSize: 12, opacity: .8, alignSelf: "center" }}>Table bookings not enabled</span>
 
@@ -2595,7 +2900,8 @@ export default function DineOut() {
                     type="button"
 
                     className="primary-button"
-
+                    disabled={!hasValidCoordinates(restaurant)}
+                    title={!hasValidCoordinates(restaurant) ? "Map location pending" : undefined}
                     onClick={(event) => {
 
                       event.stopPropagation();
@@ -2628,7 +2934,8 @@ export default function DineOut() {
                     type="button"
 
                     className="secondary-button"
-
+                    disabled={!hasValidCoordinates(restaurant)}
+                    title={!hasValidCoordinates(restaurant) ? "Map location pending" : undefined}
                     onClick={(event) => {
 
                       event.stopPropagation();
@@ -2639,7 +2946,7 @@ export default function DineOut() {
 
                   >
 
-                    <Map size={16} />
+                    <MapIcon size={16} />
 
                     View on map
 
@@ -2660,7 +2967,7 @@ export default function DineOut() {
             <div>
               <span className="fk-dine-map-eyebrow">EXPLORE THE AREA</span>
               <h2>{highlightedRestaurant ? highlightedRestaurant.name : "Restaurants near you"}</h2>
-              <p>{highlightedRestaurant ? "Only this restaurant is shown · route from your location" : `${visibleRestaurants.length} restaurant locations`}</p>
+              <p>{highlightedRestaurant ? "Only this restaurant is shown · route from your location" : `${mappedRestaurants.length} restaurant locations`}</p>
             </div>
             {highlightedRestaurant && (
               <button type="button" className="fk-dine-map-reset" onClick={() => setHighlightedRestaurant(null)}>
@@ -2671,7 +2978,7 @@ export default function DineOut() {
           <div className="fk-dine-map-canvas">
             <FocusedRestaurantMap
               center={mapCenter}
-              restaurants={highlightedRestaurant ? [] : visibleRestaurants}
+              restaurants={highlightedRestaurant ? [] : mappedRestaurants}
               highlightedRestaurant={highlightedRestaurant}
               focusRequest={focusRequest}
               currentLocation={gpsOrigin}
@@ -2713,6 +3020,7 @@ export default function DineOut() {
             <div className="fk-plan-venue-copy">
               <span className="fk-plan-venue-label"><MapPin size={14} /> Selected restaurant</span>
               <h3>{selectedRestaurant.name}</h3>
+              <DineOutPartnerOffer restaurant={selectedRestaurant} />
               {(selectedRestaurant.address || selectedRestaurant.location_label) &&
                 <p>{selectedRestaurant.address || selectedRestaurant.location_label}</p>}
             </div>
@@ -2748,11 +3056,18 @@ export default function DineOut() {
               >
 
                 View invitation
-
               </button>
-
             )}
-
+            {createdInviteId && isRegisteredPartner(selectedRestaurant) &&
+              selectedRestaurant?.accepts_foodkindl_booking && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => openTableBooking(selectedRestaurant, createdInviteId)}
+                >
+                  Request a table
+                </button>
+              )}
           </div>
 
         )}
@@ -2954,35 +3269,169 @@ export default function DineOut() {
       {bookingSuccess && <p role="status" className="search-status" style={{padding:16}}>{bookingSuccess}</p>}
 
       {bookingRestaurant?.is_foodkindl_partner === true && /^foodkindl-\d+$/.test(String(bookingRestaurant.id)) && (
+        <dialog
+          ref={tableDialogRef}
+          className="fk-table-dialog"
+          aria-labelledby="fk-table-title"
+          onCancel={event => {
+            event.preventDefault();
+            closeTableBooking();
+          }}
+          onClick={event => {
+            if (event.target === event.currentTarget) closeTableBooking();
+          }}
+        >
+          <form className="fk-table-form" onSubmit={submitTableBooking}>
+            <header className="fk-table-header">
+              <div className="fk-table-icon"><Utensils size={22} /></div>
+              <div className="fk-table-heading">
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                  <span className="fk-table-partner">FoodKindl Partner</span>
+                  <DineOutPartnerOffer restaurant={bookingRestaurant} showPartner={false} />
+                </div>
+                <h2 id="fk-table-title">Request a table</h2>
+                <p>{bookingRestaurant.name}</p>
+              </div>
+              <button className="fk-table-close" type="button" aria-label="Close"
+                disabled={bookingSubmitting} onClick={closeTableBooking}>
+                <X size={20} />
+              </button>
+            </header>
 
-        <div className="restaurant-modal-backdrop" onMouseDown={() => !bookingSubmitting && setBookingRestaurant(null)}>
+            <p className="fk-table-notice is-ready" style={{ margin: 0 }}>
+              <strong>Immediate Table reservationF</strong> at FoodKindl Partner restaurants. Confirm the offer with the restaurant.
+            </p>
 
-          <form className="restaurant-modal" onMouseDown={(event) => event.stopPropagation()} onSubmit={submitTableBooking}
+            <div className="fk-table-invite-row">
+              <label htmlFor="fk-table-invite">Dine &amp; Connect invitation</label>
+              <button type="button" className="fk-table-text-button"
+                disabled={bookingLoading || bookingSubmitting}
+                onClick={() => { setBookingError(""); setBookingRefresh(n => n + 1); }}>
+                Refresh
+              </button>
+            </div>
 
-            style={{display:"grid",gap:12,padding:24,maxWidth:480,margin:"auto"}}>
+            {bookingLoading ? (
+              <p role="status" className="fk-table-notice">Checking your invitations…</p>
+            ) : bookingListError ? (
+              <p role="alert" className="fk-table-error">{bookingListError}</p>
+            ) : bookingInvitations.length ? (
+              <select id="fk-table-invite" value={bookingInviteId}
+                disabled={bookingSubmitting}
+                onChange={event => { setBookingInviteId(event.target.value); setBookingError(""); }}>
+                {bookingInvitations.map(invite => (
+                  <option key={invite.dine_out_id} value={String(invite.dine_out_id)}>
+                    {invite.title || "Dine & Connect"} · {formatBookingDate(invite.booking_date)}
+                    {invite.can_book ? " · Ready" : " · Not eligible"}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="fk-table-notice">
+                <strong>No upcoming invitations for this restaurant</strong>
+                <p>Create a Dine &amp; Connect invitation first, then request your table once at least one guest accepts.</p>
+              </div>
+            )}
 
-            <h2>Request a table · {bookingRestaurant.name}</h2>
+            {!bookingLoading && selectedBookingInvite && (
+              <>
+                <div className="fk-table-summary">
+                  <div className="fk-table-field">
+                    <span><CalendarDays size={16} /> Date</span>
+                    <strong>{formatBookingDate(selectedBookingInvite.booking_date)}</strong>
+                  </div>
+                  <div className="fk-table-field">
+                    <span><Clock3 size={16} /> Time</span>
+                    <strong>{formatBookingTime(selectedBookingInvite.booking_time)}</strong>
+                  </div>
+                  <div className="fk-table-field">
+                    <span><Users size={16} /> Table size</span>
+                    <strong>{selectedBookingInvite.guest_count} people</strong>
+                  </div>
+                </div>
+                <section className="fk-table-group" aria-labelledby="fk-table-group-title">
+                  <h3 id="fk-table-group-title">Confirm your group</h3>
+                  <dl>
+                    <div><dt>Host</dt><dd>{selectedBookingInvite.host_count ?? 1}</dd></div>
+                    <div><dt>Accepted guests</dt><dd>{selectedBookingInvite.accepted_guests}</dd></div>
+                    <div>
+                      <dt>Pending invitations</dt>
+                      <dd>{selectedBookingInvite.pending_guests ?? "—"}</dd>
+                    </div>
+                    <div className="fk-table-group-total">
+                      <dt>{selectedBookingInvite.existing_booking_status ? "Current group" : "Table required for"}</dt>
+                      <dd>{selectedBookingInvite.guest_count} people</dd>
+                    </div>
+                    {selectedBookingInvite.reserved_guest_count != null && (
+                      <div>
+                        <dt>Currently reserved</dt>
+                        <dd>{selectedBookingInvite.reserved_guest_count} people</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <p>Only the host and accepted guests are included in the request.</p>
+                  {selectedBookingInvite.reserved_guest_count != null &&
+                    selectedBookingInvite.reserved_guest_count !== selectedBookingInvite.guest_count && (
+                      <p className="fk-table-group-warning">
+                        Your group has changed since booking. Contact the restaurant to confirm any change to the reservation.
+                      </p>
+                    )}
+                </section>
+                <div className={"fk-table-notice" + (selectedBookingInvite.can_book ? " is-ready" : "")}>
+                  {selectedBookingInvite.can_book
+                    ? "Your group is eligible for a table booking."
+                    : selectedBookingInvite.detail || "This invitation is not yet eligible."}
+                </div>
+              </>
+            )}
 
-            <label>Date<input type="date" required min={localDateKey(new Date())} value={bookingDate} onChange={(e)=>setBookingDate(e.target.value)} /></label>
+            {bookingHasMore && (
+              <small className="fk-table-muted">Showing your next 50 invitations.</small>
+            )}
 
-            <label>Time<input type="time" required value={bookingTime} onChange={(e)=>setBookingTime(e.target.value)} /></label>
+            {selectedBookingInvite?.can_book && !bookingLoading && !bookingListError && (
+              <div className="fk-table-notes">
+                <label htmlFor="fk-table-notes">Special requests <small>(optional)</small></label>
+                <textarea id="fk-table-notes" rows={3} maxLength={2000}
+                  disabled={bookingSubmitting} value={bookingNotes}
+                  onChange={event => setBookingNotes(event.target.value)}
+                  placeholder="Seating preference, dietary needs or other requests…" />
+              </div>
+            )}
 
-            <label>Guests<input type="number" required min="1" max="20" value={bookingGuests} onChange={(e)=>setBookingGuests(e.target.value)} /></label>
+            {bookingError && <p role="alert" className="fk-table-error">{bookingError}</p>}
 
-            <label>Special requests<textarea value={bookingNotes} onChange={(e)=>setBookingNotes(e.target.value)} /></label>
-
-            <p>A request is not confirmed until the restaurant accepts it.</p>
-
-            {bookingError && <p role="alert" className="error-message">{bookingError}</p>}
-
-            <button type="submit" className="primary-button" disabled={bookingSubmitting}>{bookingSubmitting ? "Sending..." : "Request Booking"}</button>
-
-            <button type="button" className="secondary-button" disabled={bookingSubmitting} onClick={()=>setBookingRestaurant(null)}>Cancel</button>
-
+            <footer className="fk-table-actions">
+              {selectedBookingInvite?.can_book && !bookingLoading && !bookingListError ? (
+                <>
+                  <p className="fk-table-muted">Your booking is confirmed only after the restaurant accepts.</p>
+                  <button type="submit" className="fk-table-primary" disabled={bookingSubmitting}>
+                    {bookingSubmitting
+                      ? "Sending request…"
+                      : `Request table for ${selectedBookingInvite.guest_count}`}
+                  </button>
+                </>
+              ) : !bookingLoading && !bookingListError ? (
+                selectedBookingInvite ? (
+                  <button type="button" className="fk-table-primary" onClick={() => {
+                    setBookingRestaurant(null);
+                    navigate(`/dine-out/${selectedBookingInvite.dine_out_id}`);
+                  }}>View invitation</button>
+                ) : (
+                  <button type="button" className="fk-table-primary"
+                    disabled={!hasValidCoordinates(bookingRestaurant)}
+                    onClick={() => {
+                      const restaurant = bookingRestaurant;
+                      setBookingRestaurant(null);
+                      chooseRestaurant(restaurant);
+                    }}>Create Dine &amp; Connect invite</button>
+                )
+              ) : null}
+              <button type="button" className="fk-table-secondary" disabled={bookingSubmitting}
+                onClick={closeTableBooking}>Cancel</button>
+            </footer>
           </form>
-
-        </div>
-
+        </dialog>
       )}
 
       {!isPlanPage && detailsRestaurant && (

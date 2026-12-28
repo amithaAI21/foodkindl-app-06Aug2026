@@ -1,0 +1,36 @@
+/* Booking cards and alerts only. Existing page layout is unchanged. */
+.fkn-booking-panel { margin: 0 0 18px; }
+.fkn-booking-list { display: grid; gap: 12px; }
+.fkn-booking-card .fkn-card-header { align-items: flex-start; }
+.fkn-booking-status {
+  display: inline-flex; align-items: center; gap: 5px;
+  color: #addcaf; background: #203426;
+  border: 1px solid #507c54; border-radius: 999px;
+  padding: 4px 9px; font-size: 12px; font-weight: 700;
+}
+.fkn-booking-status--changed {
+  color: #ffd0a4; border-color: #96613d; background: #382316;
+}
+.fkn-booking-meta { margin: 10px 0; display: flex; gap: 8px 18px; flex-wrap: wrap; }
+.fkn-booking-meta span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.fkn-booking-empty { margin: 8px 0; opacity: .8; font-size: 14px; }
+.fkn-booking-card .fkn-actions { justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+.fk-booking-toast {
+  position: fixed; bottom: 24px; right: 24px; z-index: 10001;
+  display: flex; gap: 12px; align-items: flex-start;
+  box-sizing: border-box; width: min(390px, calc(100vw - 32px));
+  padding: 16px; border: 1px solid #8d5d3d; border-radius: 14px;
+  background: #251811; color: #fff0e1; box-shadow: 0 12px 35px #0008;
+  font: 14px/1.5 system-ui,sans-serif;
+}
+.fk-booking-toast-icon {
+  display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0;
+  border-radius: 10px; background: #29412b; color: #aee0af;
+}
+.fk-booking-toast-copy { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fk-booking-toast-copy strong { color: #fff5e9; font-size: 15px; }
+.fk-booking-toast-copy span, .fk-booking-toast-copy small { color: #ddc9b5; }
+.fk-booking-toast-copy a { color: #ffad77; font-weight: 700; text-decoration: none; width: fit-content; }
+.fk-booking-toast-close { background: none; border: none; color: #e2cdbb; padding: 3px; cursor: pointer; }
+.fk-booking-toast :is(button,a):focus-visible { outline: 2px solid #ffad77; outline-offset: 3px; }
+@media (max-width: 650px) { .fk-booking-toast { right: 16px; bottom: 80px; } }

@@ -4,8 +4,11 @@ Wire the existing restaurant recommendations URL to RestaurantRecommendationView
 Environment: GOOGLE_MAPS_API_KEY (or GOOGLE_PLACES_API_KEY).
 """
 import logging
+import json
 import math
 import os
+import re
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
@@ -252,12 +255,65 @@ def partner_is_open_now(opening_time, closing_time):
 
     return False
 
+def normalize_area(value):
+    text = unicodedata.normalize("NFKD", str(value or "")).casefold()
+    text = re.sub(r"[^\w]+", " ", text, flags=re.UNICODE).strip()
+    text = text.replace("_", " ")
+    return re.sub(r"\bbangalore\b", "bengaluru", text)
+
+
+def valid_coordinates(latitude, longitude):
+    try:
+        latitude, longitude = float(latitude), float(longitude)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not (math.isfinite(latitude) and math.isfinite(longitude)
+            and -90 <= latitude <= 90 and -180 <= longitude <= 180
+            and (latitude, longitude) != (0, 0)):
+        return None
+    return latitude, longitude
+
+
+def restaurant_matches_area(restaurant, selected_area, selected_city=""):
+    # Match the explicitly selected area, never an unrelated city or GPS guess.
+    area = normalize_area(str(selected_area or "").split(",")[0])
+    if len(area) < 2 or area in {"current location", "selected location"}:
+        return False
+    fields = [restaurant.locality, restaurant.address, restaurant.city, restaurant.pincode]
+    if not any(f" {area} " in f" {normalize_area(value)} " for value in fields):
+        return False
+    city = normalize_area(selected_city)
+    if city and restaurant.city and city != normalize_area(restaurant.city):
+        if f" {city} " not in f" {normalize_area(restaurant.address)} ":
+            return False
+    return True
+
+
+def discovery_distance_sort(row):
+    distance = row.get("distance_km")
+    return float(distance) if distance is not None else math.inf
+
+
+def same_mapped_restaurant(first, second):
+    if str(first.get("name", "")).strip().casefold() != str(second.get("name", "")).strip().casefold():
+        return False
+    a = valid_coordinates(first.get("latitude"), first.get("longitude"))
+    b = valid_coordinates(second.get("latitude"), second.get("longitude"))
+    if a is None or b is None:
+        return False
+    return distance_km(a[0], a[1], b[0], b[1]) < 0.12
+
+
 class RestaurantRecommendationView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PlacesSearchThrottle]
 
     def get(self, request):
         search = request.query_params.get("search", "").strip()
+        area = request.query_params.get("area", "").strip()
+        area_city = request.query_params.get("area_city", "").strip()
+        if len(area) > 300 or len(area_city) > 120:
+            return Response({"detail": "Invalid selected area."}, status=400)
         raw_lat = request.query_params.get("latitude")
         raw_lon = request.query_params.get("longitude")
         has_location = bool(raw_lat and raw_lon)
@@ -291,7 +347,7 @@ class RestaurantRecommendationView(APIView):
             return Response({"detail": "Invalid restaurant source."}, status=400)
         if place_type not in {"all", "restaurant", "cafe"}:
             return Response({"detail": "Invalid place_type."}, status=400)
-        if diet not in {"all", "veg", "vegetarian", "nonveg", "non_veg", "non-veg"}:
+        if diet not in {"all", "veg", "vegetarian", "vegan", "nonveg", "non_veg", "non-veg"}:
             return Response({"detail": "Invalid diet."}, status=400)
         if len(search) > 100:
             return Response({"detail": "Restaurant search must be 100 characters or fewer."}, status=400)
@@ -303,101 +359,118 @@ class RestaurantRecommendationView(APIView):
 
         partners = []
         if has_location and source in {"all", "partner"}:
+            # Registered active partners do not need an active booking flag
+            # to be listed. Mapped places must be inside the actual radius.
             rows = FoodKindlRestaurant.objects.filter(
                 is_active=True, is_foodkindl_partner=True,
-                latitude__isnull=False, longitude__isnull=False,
             ).prefetch_related("menu_items")
+
             for restaurant in rows:
-                lat, lon = float(restaurant.latitude), float(restaurant.longitude)
-                if not (math.isfinite(lat) and math.isfinite(lon)):
-                    continue
-                km = distance_km(latitude, longitude, lat, lon)
-                if km * 1000 > radius:
-                    continue
+                coords = valid_coordinates(restaurant.latitude, restaurant.longitude)
+                if coords is not None:
+                    lat, lon = coords
+                    km = distance_km(latitude, longitude, lat, lon)
+                    if km * 1000 > radius:
+                        continue
+                    location_match = "radius"
+                else:
+                    # No invented coordinates or distance. Only a named-area
+                    # search can include a matching unmapped partner.
+                    if not restaurant_matches_area(restaurant, area, area_city):
+                        continue
+                    lat = lon = km = None
+                    location_match = "area_text"
+
                 amenity = restaurant.restaurant_type or "restaurant"
-                if amenity == "hotel":
-                    amenity = "restaurant"
-                elif amenity == "fast_food":
+                if amenity in {"hotel", "fast_food"}:
                     amenity = "restaurant"
                 if amenity not in {"restaurant", "cafe"}:
                     continue
+
                 cuisine_label = restaurant.get_cuisine_display() if restaurant.cuisine else ""
-                if search and search.casefold() not in restaurant.name.casefold():
+                searchable = " ".join(
+                    str(value or "") for value in [restaurant.name, restaurant.cuisine, cuisine_label]
+                ).replace("_", " ").casefold()
+                if search and search.replace("_", " ").casefold() not in searchable:
                     continue
                 if place_type != "all" and place_type != amenity:
                     continue
                 if cuisine and cuisine != "all cuisines" and cuisine.replace("_", " ") not in cuisine_label.lower():
                     continue
-                if diet in {"veg", "vegetarian"} and not restaurant.serves_vegetarian:
+
+                vegan = getattr(restaurant, "serves_vegan", None)
+                if diet in {"veg", "vegetarian"} and not (restaurant.serves_vegetarian or vegan is True):
+                    continue
+                if diet == "vegan" and vegan is not True:
                     continue
                 if diet in {"nonveg", "non_veg", "non-veg"} and not restaurant.serves_non_vegetarian:
                     continue
+                rating = float(restaurant.rating) if restaurant.rating is not None else None
+                if min_rating and (rating is None or rating < min_rating):
+                    continue
+
                 partners.append({
-    "id": f"foodkindl-{restaurant.pk}",
-    "name": restaurant.name,
-    "latitude": lat,
-    "longitude": lon,
-    "distance_km": round(km, 2),
-    "amenity": amenity,
-    "category": amenity,
-    "cuisine": cuisine_label,
-    "address": restaurant.address or ", ".join(
-        filter(None, [restaurant.locality, restaurant.city])
-    ),
-    "phone": restaurant.phone_number,
-    "website": restaurant.website,
-    "opening_hours": (
-        f"{restaurant.opening_time:%H:%M}-{restaurant.closing_time:%H:%M}"
-        if restaurant.opening_time and restaurant.closing_time else ""
-    ),
-    "opening_time": (
-        restaurant.opening_time.isoformat()
-        if restaurant.opening_time else None
-    ),
-    "closing_time": (
-        restaurant.closing_time.isoformat()
-        if restaurant.closing_time else None
-    ),
-    "open_now": partner_is_open_now(
-        restaurant.opening_time,
-        restaurant.closing_time,
-    ),
-    "menu_items": [
-        {
-            "name": item.name,
-            "description": item.description or "",
-            "price": str(item.price) if item.price is not None else "",
-        }
-        for item in restaurant.menu_items.all()
-        if item.is_available
-    ],
-    "diet_vegetarian": "yes" if restaurant.serves_vegetarian else "no",
-    "diet_non_vegetarian": "yes" if restaurant.serves_non_vegetarian else "no",
-    "wheelchair": "yes" if restaurant.wheelchair_accessible else "no",
-    "internet_access": "yes" if restaurant.has_wifi else "Menuno",
-    "payment_methods": ["cards"] if restaurant.accepts_cards else [],
-    "source": "foodkindl",
-    "is_foodkindl_partner": True,
-    "accepts_foodkindl_booking": restaurant.accepts_foodkindl_booking,
-    "image_url": restaurant.image_url,
-    "menu_items": [
-    {
-        "name": item.name,
-        "description": item.description or "",
-        "price": str(item.price),
-        "is_popular": item.is_popular,
-        "is_available": item.is_available,
-    }
-    for item in restaurant.menu_items.all()
-    if item.is_available
-],
-})
-            partners.sort(key=lambda p: p["distance_km"])
+                    "id": f"foodkindl-{restaurant.pk}",
+                    "name": restaurant.name,
+                    "latitude": lat,
+                    "longitude": lon,
+                    "distance_km": round(km, 2) if km is not None else None,
+                    "location_match": location_match,
+                    "map_location_pending": coords is None,
+                    "amenity": amenity,
+                    "category": amenity,
+                    "restaurant_type": restaurant.restaurant_type,
+                    "cuisine": cuisine_label,
+                    "address": restaurant.address or ", ".join(filter(None, [restaurant.locality, restaurant.city])),
+                    "locality": restaurant.locality,
+                    "city": restaurant.city,
+                    "pincode": restaurant.pincode,
+                    "phone": restaurant.phone_number,
+                    "website": restaurant.website,
+                    "opening_hours": (
+                        f"{restaurant.opening_time:%H:%M}-{restaurant.closing_time:%H:%M}"
+                        if restaurant.opening_time and restaurant.closing_time else ""
+                    ),
+                    "opening_time": restaurant.opening_time.isoformat() if restaurant.opening_time else None,
+                    "closing_time": restaurant.closing_time.isoformat() if restaurant.closing_time else None,
+                    "open_now": partner_is_open_now(restaurant.opening_time, restaurant.closing_time),
+                    "rating": rating,
+                    "price_range": restaurant.price_range,
+                    "average_cost_for_two": restaurant.average_cost_for_two,
+                    "serves_vegetarian": bool(restaurant.serves_vegetarian),
+                    "serves_non_vegetarian": bool(restaurant.serves_non_vegetarian),
+                    "serves_vegan": vegan,
+                    "diet_vegetarian": "yes" if restaurant.serves_vegetarian or vegan is True else "no",
+                    "diet_non_vegetarian": "yes" if restaurant.serves_non_vegetarian else "no",
+                    "diet_vegan": "yes" if vegan is True else "no" if vegan is False else "unknown",
+                    "wheelchair": "yes" if restaurant.wheelchair_accessible else "no",
+                    "internet_access": "yes" if restaurant.has_wifi else "no",
+                    "payment_methods": ["cards"] if restaurant.accepts_cards else [],
+                    "source": "foodkindl",
+                    "is_foodkindl_partner": True,
+                    "accepts_foodkindl_booking": restaurant.accepts_foodkindl_booking,
+                    "image_url": restaurant.image_url,
+                    "menu_items": [
+                        {
+                            "name": item.name,
+                            "description": item.description or "",
+                            "price": str(item.price) if item.price is not None else "",
+                            "image_url": item.image_url,
+                            "is_popular": item.is_popular,
+                            "is_available": item.is_available,
+                        }
+                        for item in restaurant.menu_items.all()
+                        if item.is_available
+                    ],
+                })
+            partners.sort(key=discovery_distance_sort)
 
         if source == "partner":
             return Response({"count": min(len(partners), limit), "results": partners[:limit],
                              "requested_radius_metres": radius, "searched_radius_metres": radius,
-                             "mapped_places_in_area": 0, "partner_restaurants_found": len(partners),
+                             "mapped_places_in_area": sum(not row["map_location_pending"] for row in partners),
+                             "partner_restaurants_found": len(partners),
+                             "unmapped_partner_matches": sum(row["map_location_pending"] for row in partners),
                              "external_search_unavailable": False})
 
         unavailable = False
@@ -466,6 +539,8 @@ class RestaurantRecommendationView(APIView):
                 continue
             if diet in {"nonveg", "non_veg", "non-veg"} and nonveg != "yes":
                 continue
+            if diet == "vegan" and str(p.get("diet_vegan", "")).lower() != "yes":
+                continue
             if not p.get("name"):
                 continue
             score = p.get("rating")
@@ -478,16 +553,19 @@ class RestaurantRecommendationView(APIView):
 
         results = list(partners) if source == "all" else []
         for p in filtered:
-            duplicate = any(p["name"].strip().casefold() == partner["name"].strip().casefold()
-                            and distance_km(p["latitude"], p["longitude"], partner["latitude"], partner["longitude"]) < 0.12
-                            for partner in partners)
+            duplicate = any(same_mapped_restaurant(p, partner) for partner in partners)
             if not duplicate:
                 results.append(p)
         if min_rating:
             results = [p for p in results if p.get("rating") is not None
                        and float(p["rating"]) >= min_rating]
         if has_location:
-            results.sort(key=lambda p: p["distance_km"])
+            # Keep registered partners discoverable even when Google returns
+            # many results; unmapped records sort last within each group.
+            results.sort(key=lambda p: (
+                not p.get("is_foodkindl_partner", False),
+                discovery_distance_sort(p),
+            ))
         results = results[:limit]
         return Response({
             "count": len(results), "results": results,
@@ -495,13 +573,9 @@ class RestaurantRecommendationView(APIView):
             "search_mode": "nearby" if has_location else "name_only",
             "mapped_places_in_area": len(external),
             "partner_restaurants_found": len(partners),
+            "unmapped_partner_matches": sum(row["map_location_pending"] for row in partners),
             "external_search_unavailable": unavailable, "warning": warning,
         })
-
-
-import json
-import os
-import re
 
 
 class CuisinePredictionView(APIView):

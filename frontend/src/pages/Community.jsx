@@ -36,6 +36,90 @@ import "../styles/Community.css";
 ============================================================ */
 const POSTS_PER_PAGE = 5;
 
+// Existing authenticated partner menu API. Change only if your Django route differs.
+const PARTNER_MENU_ENDPOINT = (
+  import.meta.env.VITE_PARTNER_MENUS_ENDPOINT ||
+  "/partner/public-menus/"
+);
+
+function partnerText(value) {
+  return Array.isArray(value) ? value.join(", ") : String(value ?? "").trim();
+}
+
+function partnerPrice(value) {
+  if (value == null || partnerText(value) === "") return "";
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0
+    ? new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 2,
+      }).format(amount)
+    : "";
+}
+
+function normalizePartnerMenus(data) {
+  const results = Array.isArray(data) ? data : data?.results;
+  if (!Array.isArray(results)) throw new Error("Invalid partner menu response");
+
+  return results
+    .filter((restaurant) => restaurant && Array.isArray(restaurant.menu_items))
+    .map((restaurant) => ({
+      ...restaurant,
+      menu_items: restaurant.menu_items.filter(
+        (item) => item && item.is_available !== false
+      ),
+    }))
+    .filter((restaurant) => restaurant.menu_items.length > 0);
+}
+
+function partnerFeedItems(restaurants, query, topic) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+  const queues = restaurants.map((restaurant) => restaurant.menu_items
+    .filter((dish) => {
+      const searchText = [
+        restaurant.name, restaurant.locality, restaurant.city,
+        restaurant.cuisine, restaurant.restaurant_type, restaurant.description,
+        dish.name, dish.description, dish.category, dish.food_type, dish.price,
+        "restaurant", "menu", "partner"
+      ].map(partnerText).join(" ").toLowerCase();
+
+      return words.every((word) => searchText.includes(word)) &&
+        (!topic || topic.keywords.some((keyword) =>
+          searchText.includes(String(keyword).toLowerCase())
+        ));
+    })
+    .map((dish) => ({
+      itemType: "partner-menu",
+      key: `partner-menu-${restaurant.id}-${dish.id}`,
+      restaurant,
+      dish,
+    })));
+
+  // Alternate restaurants instead of grouping all items from one restaurant.
+  const output = [];
+  const longest = queues.reduce((max, queue) => Math.max(max, queue.length), 0);
+  for (let index = 0; index < longest; index++) {
+    for (const queue of queues) {
+      if (queue[index]) output.push(queue[index]);
+    }
+  }
+
+  return output;
+}
+
+function mergePartnerStories(stories, dishes) {
+  // Partner dish, member story, partner dish, member story.
+  // Any remaining items stay in the same paginated feed.
+  const mixed = [];
+  for (let index = 0; index < Math.max(stories.length, dishes.length); index++) {
+    if (dishes[index]) mixed.push(dishes[index]);
+    if (stories[index]) mixed.push(stories[index]);
+  }
+  return mixed;
+}
+
 const REACTIONS = [
   {
     value: "like",
@@ -223,6 +307,11 @@ export default function Community({
 
   const [posts, setPosts] =
     useState([]);
+
+  const [partnerRestaurants, setPartnerRestaurants] = useState([]);
+  const [partnerLoading, setPartnerLoading] = useState(true);
+  const [partnerError, setPartnerError] = useState("");
+  const partnerRequestId = useRef(0);
 
   // Pagination state belongs inside the Community component.
   const [currentPage, setCurrentPage] = useState(1);
@@ -690,7 +779,39 @@ export default function Community({
   }
 
 
+  async function loadPartnerMenus() {
+    const requestId = ++partnerRequestId.current;
+    setPartnerLoading(true);
+    setPartnerError("");
+
+    try {
+      const response = await api.get(PARTNER_MENU_ENDPOINT, { timeout: 15000 });
+      const records = normalizePartnerMenus(response.data);
+      if (requestId === partnerRequestId.current) {
+        setPartnerRestaurants(records);
+      }
+    } catch (requestError) {
+      if (requestId !== partnerRequestId.current) return;
+
+      const status = requestError.response?.status;
+      if (status === 401 || status === 403) {
+        // The existing partner menu endpoint requires member authentication.
+        setPartnerRestaurants([]);
+        if (user) setPartnerError("Please sign in again to see restaurant menu posts.");
+      } else {
+        setPartnerError(status === 404
+          ? "Restaurant menu posts could not be loaded. The menu service URL may need to be checked."
+          : "Restaurant menu posts could not be loaded. Refresh to try again.");
+      }
+      console.error("Unable to load partner menu posts:", requestError.response?.data || requestError);
+    } finally {
+      if (requestId === partnerRequestId.current) setPartnerLoading(false);
+    }
+  }
+
   async function loadCommunity() {
+    // Load partner dishes independently so a slow menu request does not block member stories.
+    loadPartnerMenus();
     setLoading(true);
     setError("");
 
@@ -1651,7 +1772,7 @@ export default function Community({
           }));
 
   const query = searchQuery.trim().toLowerCase();
-  const visibleFeed = baseVisibleFeed.filter((item) => {
+  const visibleSocialFeed = baseVisibleFeed.filter((item) => {
     const post = item?.post;
     if (!post) return false;
     const searchableText = [
@@ -1664,6 +1785,15 @@ export default function Community({
     const searchMatches = !query || query.split(/\s+/).every(word => searchableText.includes(word));
     return topicMatches && searchMatches;
   });
+
+  // Keep partner menu records out of Saved and My Posts; only normal social
+  // posts can use the existing post reactions, comments and saved-post APIs.
+  const visibleFeed = activeTab === "feed"
+    ? mergePartnerStories(
+        visibleSocialFeed,
+        partnerFeedItems(partnerRestaurants, searchQuery, selectedTrendingTopic)
+      )
+    : visibleSocialFeed;
 
   const totalPages = Math.ceil(
   visibleFeed.length / POSTS_PER_PAGE
@@ -1685,14 +1815,154 @@ useEffect(() => {
   setCurrentPage(1);
 }, [searchQuery, selectedTrendingTopic, activeTab]);
 
+useEffect(() => {
+  setCurrentPage((page) => Math.min(page, Math.max(1, totalPages)));
+}, [totalPages]);
+
 
   /* ==========================================================
      POST CARD
   ========================================================== */
 
+  function partnerMediaUrl(value) {
+    const path = partnerText(value);
+    if (!path) return "";
+    if (/^https?:\/\//i.test(path)) return path;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("//")) return "";
+    return getMediaUrl(path.startsWith("/") ? path : "/" + path);
+  }
+
+  function renderPartnerMenuCard(item) {
+    const { restaurant, dish } = item;
+    const restaurantName = partnerText(restaurant.name) || "FoodKindl partner";
+    const dishName = partnerText(dish.name) || "Restaurant dish";
+    const price = partnerPrice(dish.price);
+    const location = [partnerText(restaurant.locality), partnerText(restaurant.city)]
+      .filter(Boolean)
+      .filter((value, index, all) => all.indexOf(value) === index)
+      .join(", ");
+    const logo = partnerMediaUrl(restaurant.image_url);
+    const image = partnerMediaUrl(dish.image_url);
+    const category = partnerText(dish.category).replace(/[_-]+/g, " ");
+    const foodType = partnerText(dish.food_type).replace(/[_-]+/g, " ");
+
+    // Reuse the exact same card, author, location, title, text, and media
+    // classes as member posts. No replacement CSS or new tab.
+    return (
+      <article className="fk-feed-card" key={item.key}
+        aria-label={dishName + " from " + restaurantName}>
+        <header className="fk-post-author-row">
+          <div className="fk-post-author">
+            <div className="fk-avatar-shell">
+              {logo ? (
+                <img src={logo} alt={restaurantName} className="fk-avatar" loading="lazy" />
+              ) : (
+                <div className="fk-avatar fk-avatar-fallback">
+                  {restaurantName.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+            <div className="fk-author-copy">
+              <strong>{restaurantName}</strong>
+              <div className="fk-post-meta">
+                <span>FoodKindl Partner</span>
+                <i>•</i>
+                <span>Menu</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {location && (
+          <div className="fk-post-location">
+            <MapPin size={14} />
+            <span>{location}</span>
+          </div>
+        )}
+
+        <h2 className="fk-post-title">
+          {dishName}{price ? " · " + price : ""}
+        </h2>
+
+        {(category || foodType) && (
+  <div className="fk-partner-menu-tags">
+    {category && (
+      <span className="fk-menu-category">
+        {category}
+      </span>
+    )}
+
+    {foodType && (
+      <span
+        className="fk-menu-food-type"
+        data-food-type={
+          foodType.toLowerCase().replace(/\s+/g, "-")
+        }
+      >
+        ● {foodType}
+      </span>
+    )}
+  </div>
+)}
+
+        {dish.description && (
+          <p className="fk-post-text">{dish.description}</p>
+        )}
+
+        {image && (
+          <div className="fk-post-media">
+            <button
+              type="button"
+              className="fk-media-thumbnail-button"
+              aria-label={`View image: ${dishName}`}
+              onClick={() => setExpandedMedia({
+                type: "image",
+                url: image,
+                alt: dishName,
+              })}
+              style={{
+                display: "block",
+                width: "min(100%, 280px)",
+                padding: 0,
+                border: 0,
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "transparent",
+                cursor: "zoom-in",
+              }}
+            >
+              <img
+                src={image}
+                alt={dishName}
+                className="fk-post-image"
+                loading="lazy"
+                onError={(event) => {
+                  // A stale restaurant photo should not break the feed.
+                  event.currentTarget.parentElement.style.display = "none";
+                }}
+                style={{
+                  display: "block",
+                  width: "100%",
+                  height: 180,
+                  maxHeight: 180,
+                  objectFit: "cover",
+                  borderRadius: 12,
+                }}
+              />
+            </button>
+          </div>
+        )}
+      </article>
+    );
+  }
+
   function renderFeedCard(
     item
   ) {
+    if (item.itemType === "partner-menu") {
+      return renderPartnerMenuCard(item);
+    }
+
     const isRepost =
       item.itemType ===
       "repost";
@@ -2419,13 +2689,20 @@ useEffect(() => {
       )}
 
       {(error ||
-        success) && (
+        success ||
+        (activeTab === "feed" && partnerError)) && (
 
         <div className="fk-status-area">
 
           {error && (
             <div className="fk-alert fk-alert-error">
               {error}
+            </div>
+          )}
+
+          {activeTab === "feed" && partnerError && (
+            <div className="fk-alert fk-alert-error">
+              {partnerError}
             </div>
           )}
 
@@ -2941,7 +3218,7 @@ useEffect(() => {
             <button type="button" className="fkc-refresh" disabled={loading} onClick={loadCommunity} aria-label="Refresh community stories"><RefreshCw size={17} aria-hidden="true" /> Refresh</button>
           </div>
 
-          {loading ? (
+          {loading || (activeTab === "feed" && visibleFeed.length === 0 && partnerLoading) ? (
 
             <div className="fk-empty-state">
 

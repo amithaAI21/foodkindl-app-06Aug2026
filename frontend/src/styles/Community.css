@@ -3459,3 +3459,434 @@
     font-size: 13px;
   }
 }
+
+
+
+/* =========================================================
+   FOODKINDL - PARTNER RESTAURANT MENUS
+========================================================= */
+
+.fk-partner-menus {
+  width: 100%;
+  margin: 28px 0;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e8eee8;
+  border-radius: 20px;
+  box-sizing: border-box;
+}
+
+.fk-partner-menus-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.fk-partner-menus-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fk-partner-menus-icon {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff3e5;
+  color: #e58b32;
+  border-radius: 14px;
+}
+
+.fk-partner-menus-heading h2 {
+  margin: 0;
+  color: #20352a;
+  font-size: 21px;
+  font-weight: 750;
+}
+
+.fk-partner-menus-heading p {
+  margin: 5px 0 0;
+  color: #7c897f;
+  font-size: 13px;
+}
+
+.fk-partner-menus-loading,
+.fk-partner-menus-error,
+.fk-partner-menus-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: #77847b;
+  background: #f8faf8;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.fk-partner-menus-error {
+  color: #bd4545;
+  background: #fff5f4;
+}
+
+/* Restaurant card */
+
+.fk-partner-restaurant {
+  padding: 18px 0;
+  border-top: 1px solid #edf1ed;
+}
+
+.fk-partner-restaurant:first-child {
+  border-top: none;
+}
+
+.fk-partner-restaurant-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.fk-partner-restaurant-image {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #f0f2ef;
+}
+
+.fk-partner-restaurant-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.fk-partner-restaurant-info h3 {
+  margin: 0;
+  color: #263b2e;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.fk-partner-restaurant-info p {
+  margin: 5px 0 0;
+  color: #78857b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fk-partner-restaurant-location {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #89948b;
+  font-size: 12px;
+  margin-top: 5px;
+}
+
+/* Menu grid */
+
+.fk-partner-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.fk-partner-menu-item {
+  min-width: 0;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #edf0eb;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fk-partner-menu-item:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 20px rgba(31, 57, 39, 0.1);
+}
+
+.fk-partner-menu-image-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 0.82;
+  overflow: hidden;
+  background: #f3f5f1;
+}
+
+.fk-partner-menu-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.fk-partner-menu-item:hover .fk-partner-menu-image {
+  transform: scale(1.05);
+}
+
+.fk-partner-menu-popular {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  padding: 5px 9px;
+  background: #fff4e4;
+  color: #bb7425;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.fk-partner-menu-details {
+  padding: 11px;
+}
+
+.fk-partner-menu-details h4 {
+  margin: 0;
+  color: #263b2e;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.fk-partner-menu-description {
+  margin: 5px 0;
+  color: #829087;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.fk-partner-menu-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.fk-partner-menu-price {
+  color: #247344;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.fk-partner-menu-category {
+  padding: 4px 7px;
+  color: #68766d;
+  background: #f2f5f1;
+  border-radius: 20px;
+  font-size: 10px;
+}
+
+/* Enlarged menu image modal */
+
+.fk-partner-menu-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(13, 25, 17, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.fk-partner-menu-modal-content {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+  width: min(850px, 100%);
+  max-height: 90vh;
+  overflow: hidden;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.25);
+}
+
+.fk-partner-menu-modal-image {
+  width: 100%;
+  height: 100%;
+  min-height: 350px;
+  max-height: 85vh;
+  object-fit: cover;
+  background: #f2f4f0;
+}
+
+.fk-partner-menu-modal-info {
+  padding: 30px 24px;
+  overflow-y: auto;
+}
+
+.fk-partner-menu-modal-info h3 {
+  margin: 0 0 10px;
+  color: #253a2c;
+  font-size: 23px;
+  font-weight: 750;
+}
+
+.fk-partner-menu-modal-info p {
+  color: #748177;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.fk-partner-menu-modal-price {
+  display: block;
+  margin: 18px 0;
+  color: #247344;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.fk-partner-menu-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #27372c;
+  font-size: 22px;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.fk-partner-menu-modal-close:hover {
+  background: #f1f4f0;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+  .fk-partner-menu-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .fk-partner-menus {
+    padding: 16px;
+    margin: 18px 0;
+    border-radius: 16px;
+  }
+
+  .fk-partner-menus-heading h2 {
+    font-size: 18px;
+  }
+
+  .fk-partner-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .fk-partner-restaurant-image {
+    width: 54px;
+    height: 54px;
+  }
+
+  .fk-partner-menu-details {
+    padding: 9px;
+  }
+
+  .fk-partner-menu-details h4 {
+    font-size: 13px;
+  }
+
+  .fk-partner-menu-modal-content {
+    display: block;
+    width: min(440px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .fk-partner-menu-modal-image {
+    height: 260px;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .fk-partner-menu-modal-info {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 360px) {
+  .fk-partner-menu-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+}
+
+/* Centre Community post media */
+.fkc-editorial .fk-post-media {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  width: 100%;
+}
+
+.fkc-editorial .fk-media-thumbnail-button {
+  margin: 0 auto !important;
+}
+
+.fkc-editorial .fk-post-image,
+.fkc-editorial .fk-post-video {
+  display: block;
+  margin: 0 auto;
+}
+
+.fk-partner-menu-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 24px;
+  margin: 10px 0 14px;
+}
+
+.fk-menu-category,
+.fk-menu-food-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.fk-menu-category {
+  background: rgba(255, 163, 94, 0.12);
+  color: #ffbd8c;
+  border: 1px solid rgba(255, 163, 94, 0.25);
+}
+
+.fk-menu-food-type {
+  background: #39302a;
+  color: #e5c9b4;
+}
+
+.fk-menu-food-type[data-food-type="vegetarian"],
+.fk-menu-food-type[data-food-type="veg"],
+.fk-menu-food-type[data-food-type="vegan"] {
+  background: rgba(76, 175, 80, 0.12);
+  color: #8bd694;
+  border: 1px solid rgba(76, 175, 80, 0.3);
+}
+
+.fk-menu-food-type[data-food-type="non-vegetarian"],
+.fk-menu-food-type[data-food-type="non-veg"] {
+  background: rgba(244, 67, 54, 0.12);
+  color: #ff9292;
+  border: 1px solid rgba(244, 67, 54, 0.3);
+}

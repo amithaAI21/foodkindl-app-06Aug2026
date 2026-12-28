@@ -6,6 +6,8 @@ import {
   Lock,
   MapPin,
   Play,
+  Sparkles,
+  Store,
   Users,
   Utensils,
 } from "lucide-react";
@@ -21,10 +23,10 @@ import "../styles/LandingPageAlignment.css";
 import "../styles/CommunityValues.css";
 import "../styles/FoodKindlFooter.css";
 
-import GuestExperiences from "../pages/GuestExperiences";
+import GuestExperiences from "./GuestExperiences";
 import KindliAssistant from "../components/KindliAssistant";
 import CommunityExperiences from "../components/CommunityExperiences";
-import TrustStrip from "../components/TrustStrip";
+// import TrustStrip from "../components/TrustStrip";
 
 import dineOutImage from "../assets/dineout1.webp";
 import discoverImage from "../assets/how-discover.webp";
@@ -449,6 +451,203 @@ const LANDING_STYLES = `
 }
 
 
+
+/* ============================================================
+   OUR VISION + WHY FOODKINDL IS UNIQUE
+============================================================ */
+
+.fk-landing .fk-landing-vision {
+  width: min(1440px, calc(100% - 48px));
+  margin: 32px auto;
+  padding: clamp(14px, 2vw, 28px);
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #1b140e, #100d0a);
+  border-radius: 24px;
+  scroll-margin-top: 100px;
+}
+
+.fk-landing .fk-vision-inner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: clamp(24px, 3vw, 38px);
+  padding: clamp(24px, 3.2vw, 40px);
+  background: #15110d;
+  border: 1px solid #825032;
+  border-radius: 18px;
+}
+
+.fk-landing .fk-vision-purpose,
+.fk-landing .fk-vision-difference {
+  min-width: 0;
+}
+
+.fk-landing .fk-vision-purpose {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.fk-landing .fk-vision-kicker {
+  margin: 0 0 12px;
+  color: #ff9b59;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.25px;
+  line-height: 1.4;
+}
+
+.fk-landing .fk-vision-inner h2 {
+  margin: 0 0 16px;
+  color: #fff5eb;
+  font-family: inherit;
+  font-size: clamp(25px, 2.65vw, 39px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.fk-landing .fk-vision-inner h2 span {
+  color: #ff8a45;
+}
+
+.fk-landing .fk-vision-purpose > p:not(.fk-vision-kicker) {
+  margin: 0 0 13px;
+  color: #dfd1c3;
+  font-size: clamp(14px, 1.15vw, 16px);
+  line-height: 1.65;
+}
+
+.fk-landing .fk-vision-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+}
+
+.fk-landing .fk-vision-values li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  gap: 10px;
+  padding: 8px;
+  color: #f8ebdc;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fk-landing .fk-vision-values li + li {
+  border-left: 1px solid #62412d;
+}
+
+.fk-landing .fk-vision-values svg {
+  color: #ffa05b;
+  flex-shrink: 0;
+}
+
+.fk-landing .fk-vision-difference {
+  border-left: 1px solid #62412d;
+  padding-left: clamp(24px, 2.7vw, 36px);
+}
+
+.fk-landing .fk-vision-difference h2 {
+  font-size: clamp(24px, 2.2vw, 33px);
+}
+
+.fk-landing .fk-vision-features {
+  display: grid;
+  gap: 15px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.fk-landing .fk-vision-features li {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fk-landing .fk-vision-feature-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  box-sizing: border-box;
+  border: 1px solid #965d38;
+  border-radius: 12px;
+  color: #ffa05b;
+  background: #2e1d13;
+}
+
+.fk-landing .fk-vision-features h3 {
+  color: #fff5eb;
+  margin: 0 0 4px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.fk-landing .fk-vision-features p {
+  color: #dfd1c3;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (max-width: 880px) {
+  .fk-landing .fk-vision-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .fk-landing .fk-vision-difference {
+    border-left: 0;
+    border-top: 1px solid #62412d;
+    padding-left: 0;
+    padding-top: 26px;
+  }
+}
+
+@media (max-width: 480px) {
+  .fk-landing .fk-landing-vision {
+    width: calc(100% - 28px);
+    margin: 24px auto;
+    padding: 10px;
+    border-radius: 18px;
+  }
+
+  .fk-landing .fk-vision-inner {
+    padding: 18px;
+    gap: 22px;
+    border-radius: 14px;
+  }
+
+  .fk-landing .fk-vision-values li {
+    font-size: 11px;
+    padding: 5px;
+  }
+
+  .fk-landing .fk-vision-features li {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .fk-landing .fk-vision-feature-icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 /* ============================================================
    ACCESSIBILITY
 ============================================================ */
@@ -831,7 +1030,7 @@ export default function LandingPage() {
           2. TRUST AND SAFETY
       ====================================================== */}
 
-      <TrustStrip />
+      {/* <TrustStrip /> */}
 
 
       {/* =====================================================
@@ -842,6 +1041,96 @@ export default function LandingPage() {
         foodWalkTo="/food-walk"
         aiKitchenTo="/ai-kitchen"
       />
+
+
+      {/* =====================================================
+          OUR VISION + WHY FOODKINDL IS UNIQUE
+      ====================================================== */}
+
+      <section
+        id="our-vision"
+        className="fk-landing-vision"
+        aria-labelledby="fk-vision-title"
+      >
+        <div className="fk-vision-inner">
+          <div className="fk-vision-purpose">
+            <p className="fk-vision-kicker">OUR VISION</p>
+            <h2 id="fk-vision-title">
+              Building a more connected world{" "}
+              <span>through food.</span>
+            </h2>
+
+            <p>
+              Foodkindl is a purpose-driven technology platform that transforms everyday food
+              experiences into oppurtunity for meaninful human connection.
+            </p>
+
+            <p>
+              Through shared cooking, dinning experiences, intelligent food discovery and AI-powered
+              tools, we aim to reduce social isolation, connect generations and strengthen local food
+              economies
+            </p>
+
+            <ul className="fk-vision-values" aria-label="Our core values">
+              <li>
+                <Heart size={28} aria-hidden="true" />
+                <span>Meaningful connections</span>
+              </li>
+              <li>
+                <Users size={28} aria-hidden="true" />
+                <span>Connect generations</span>
+              </li>
+              <li>
+                <Store size={28} aria-hidden="true" />
+                <span>Support local businesses</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="fk-vision-difference">
+            <p className="fk-vision-kicker">WHY FOODKINDL IS UNIQUE</p>
+            <h2>
+              Where food, technology and{" "}
+              <span>human connection meet.</span>
+            </h2>
+
+            <ul className="fk-vision-features">
+              {[
+                {
+                  icon: Utensils,
+                  title: "Beyond digital connections",
+                  text: "Turn online discovery into real-world experiences through shared cooking and dining.",
+                },
+                {
+                  icon: Heart,
+                  title: "Built for every generation",
+                  text: "An inclusive food ecosystem where people of all ages can connect, discover, learn and share",
+                },
+                {
+                  icon: Sparkles,
+                  title: "Intelligent food experieneces",
+                  text: "AI-powered receipe discovey, personalized food exploartion.",
+                },
+                {
+                  icon: Store,
+                  title: "Empowering local food economies",
+                  text: "Connecting communities with independent cafes, restaurants and local food business.",
+                },
+              ].map(({ icon: Icon, title, text }) => (
+                <li key={title}>
+                  <div className="fk-vision-feature-icon">
+                    <Icon size={23} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
 
 
       {/* =====================================================

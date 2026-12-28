@@ -8,6 +8,43 @@ from .models import DineOut, DineOutResponse
 User = get_user_model()
 
 
+def member_accounts():
+    """The same account eligibility as the FoodKindl People directory."""
+    return User.objects.filter(
+        is_active=True,
+        is_staff=False,
+        is_superuser=False,
+        profile__account_type="member",
+        profile__member_profile_enabled=True,
+    )
+
+
+def is_foodkindl_member(user):
+    profile = getattr(user, "profile", None)
+    return bool(
+        user.is_authenticated
+        and user.is_active
+        and not user.is_staff
+        and not user.is_superuser
+        and profile is not None
+        and profile.account_type == "member"
+        and profile.member_profile_enabled
+    )
+
+
+def eligible_members_for(user):
+    """Exclude the viewer, partners and blocks in either direction."""
+    if not is_foodkindl_member(user):
+        return member_accounts().none()
+
+    return (
+        member_accounts()
+        .exclude(pk=user.pk)
+        .exclude(pk__in=user.profile.blocked_users.values_list("pk", flat=True))
+        .exclude(profile__blocked_users=user)
+    )
+
+
 class DineOutMemberSerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
     bio = serializers.SerializerMethodField()
@@ -122,13 +159,7 @@ class DineOutSerializer(serializers.ModelSerializer):
     # Sent by React when creating or updating a Dine Out
     invited_member_ids = serializers.PrimaryKeyRelatedField(
         source="invited_members",
-        queryset=User.objects.filter(
-            is_active=True,
-            is_staff=False,
-            is_superuser=False,
-            profile__account_type="member",
-            profile__member_profile_enabled=True,
-        ),
+        queryset=member_accounts(),
         many=True,
         write_only=True,
         required=False,
@@ -171,9 +202,6 @@ class DineOutSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "is_host",
-            
-            "restaurant_website",
-            "restaurant_image_url",
             "searched_food",
             "food_description",
             "food_image_url",
@@ -232,6 +260,12 @@ class DineOutSerializer(serializers.ModelSerializer):
         )
 
         invited_members = attrs.get("invited_members")
+        if visibility == DineOut.Visibility.PUBLIC:
+            attrs["invited_members"] = []
+            invited_members = []
+        elif invited_members is not None:
+            invited_members = list({user.pk: user for user in invited_members}.values())
+            attrs["invited_members"] = invited_members
 
         maximum_guests = attrs.get(
             "maximum_guests",
@@ -288,6 +322,21 @@ class DineOutSerializer(serializers.ModelSerializer):
                 ),
             })
 
+        if (
+            request
+            and request.user.is_authenticated
+            and visibility == DineOut.Visibility.INVITED_ONLY
+            and invited_members is not None
+        ):
+            selected_ids = [member.pk for member in invited_members]
+            allowed_count = eligible_members_for(request.user).filter(
+                pk__in=selected_ids
+            ).count()
+            if allowed_count != len(selected_ids):
+                raise serializers.ValidationError({
+                    "invited_member_ids": "One or more selected members are not eligible."
+                })
+
         return attrs
 
     @transaction.atomic
@@ -316,6 +365,12 @@ class DineOutSerializer(serializers.ModelSerializer):
         invited_members = validated_data.pop("invited_members", None)
 
         instance = super().update(instance, validated_data)
+
+        if instance.visibility == DineOut.Visibility.PUBLIC:
+            # Public is a discovery/notification audience, not a guest list.
+            # Keep actual accepted/declined responses when editing the event.
+            instance.invited_members.clear()
+            return instance
 
         if invited_members is not None:
             invited_ids = [user.id for user in invited_members]
@@ -359,7 +414,20 @@ class DineOutSerializer(serializers.ModelSerializer):
             return None
 
         response = obj.responses.filter(guest=request.user).first()
-        return response.status if response else None
+        if response is not None:
+            return response.status
+
+        # The invitation notifications provider accepts only "pending".
+        # Return a virtual pending status for an eligible, unanswered
+        # invitation in this feed. Do not create one DB row per member.
+        view = self.context.get("view")
+        if (
+            getattr(view, "action", None) == "invitations"
+            and obj.host_id != request.user.id
+        ):
+            return DineOutResponse.Status.PENDING
+
+        return None
 
 
 class DineOutResponseSerializer(serializers.ModelSerializer):

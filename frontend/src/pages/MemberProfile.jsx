@@ -4,7 +4,7 @@ import {
   LockKeyhole, MapPin, MessageCircle, RefreshCw, ShieldCheck,
   UserRound, UsersRound, Utensils,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import "../styles/MemberProfile.css";
@@ -58,6 +58,7 @@ function FoodPreference({ icon: Icon, label, values, dietary = false }) {
 
 export default function MemberProfile() {
   const { memberId } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const targetKey = String(memberId ?? "");
   const ownRoute = user?.id != null && String(user.id) === targetKey;
@@ -190,6 +191,26 @@ export default function MemberProfile() {
     }
   }
 
+  async function sendConnectionRequest() {
+    if (actionLock.current || !canInteract || interactionBlocked ||
+        ["connected", "request_sent", "request_received"].includes(member?.connection_status)) return;
+    actionLock.current = true;
+    setBusyAction("connect");
+    setError("");
+    setMessage("");
+    try {
+      await api.post("/connections/", { receiver_id: member.id });
+      if (targetRef.current !== targetKey) return;
+      setMessage("Connection request sent.");
+      await loadMember();
+    } catch (requestError) {
+      if (targetRef.current === targetKey) setError(getErrorMessage(requestError.response?.data, "Unable to send connection request."));
+    } finally {
+      actionLock.current = false;
+      setBusyAction("");
+    }
+  }
+
   async function messageMember() {
     if (actionLock.current || !canInteract || interactionBlocked) return;
     actionLock.current = true;
@@ -199,9 +220,16 @@ export default function MemberProfile() {
     try {
       const response = await api.post("/conversations/", { user_id: member.id });
       if (targetRef.current !== targetKey) return;
-      window.dispatchEvent(new CustomEvent("foodkindl:open-conversation", {
-        detail: { conversation: response.data, member },
-      }));
+      // The API returns the conversation ID, which is different from the member ID.
+      const conversationId = response.data?.id;
+      if (conversationId == null || String(conversationId).trim() === "") {
+        throw new Error("Invalid conversation response.");
+      }
+      const params = new URLSearchParams({
+        tab: "messages",
+        conversation: String(conversationId),
+      });
+      navigate(`/connect-dashboard?${params.toString()}`);
     } catch (requestError) {
       if (targetRef.current === targetKey) setError(getErrorMessage(requestError.response?.data, "Unable to open this conversation."));
     } finally {
@@ -223,9 +251,13 @@ export default function MemberProfile() {
           const name = getMemberName(member);
           const connected = member.connection_status === "connected";
           const isPrivate = String(profile.profile_visibility || member.profile_visibility || "").toLowerCase() === "private";
-          const limited = !isOwnProfile && isPrivate && !connected;
-          // A private profile exposes no additional presentation fields to non-connections.
-          const visible = limited ? {} : profile;
+          const limited = !isOwnProfile && isPrivate && member.can_view_full_profile !== true;
+          const visible = limited ? {
+            profile_image_1: profile.profile_image_1,
+            profile_image_1_url: profile.profile_image_1_url,
+            city: profile.city,
+            is_verified: profile.is_verified,
+          } : profile;
           const photo = getMediaUrl(visible.profile_image_1_url || visible.profile_image_1);
           const additionalImages = [...new Set([visible.profile_image_2_url || visible.profile_image_2, visible.profile_image_3_url || visible.profile_image_3].map(getMediaUrl).filter(src => src && src !== photo))];
           const location = [visible.locality, visible.city].filter(Boolean).join(", ");
@@ -244,10 +276,13 @@ export default function MemberProfile() {
                     <h1>{name}</h1>
                     {visible.role && <p className="fkm-role">{visible.role}</p>}
                     {location && <p className="fkm-location"><MapPin size={16} aria-hidden="true" /> {location}</p>}
+                    {visible.is_verified && <span className="fkm-connected"><ShieldCheck size={15} aria-hidden="true" /> Verified member</span>}
                     {connected && <span className="fkm-connected"><UsersRound size={15} aria-hidden="true" /> Connected</span>}
                   </div>
                   {!isOwnProfile && <div className="fkm-hero-actions">
-                    <button type="button" className="fkm-primary" onClick={messageMember} disabled={!canInteract || interactionBlocked}><MessageCircle size={18} aria-hidden="true" />{busyAction === "message" ? "Opening chat…" : "Message"}</button>
+                    {limited ? (member.connection_status === "request_received" ?
+                      <Link to="/connect?tab=requests" className="fkm-primary"><UsersRound size={18} aria-hidden="true" /> Review request</Link> :
+                      <button type="button" className="fkm-primary" onClick={sendConnectionRequest} disabled={!canInteract || interactionBlocked || member.connection_status === "request_sent"}><UsersRound size={18} aria-hidden="true" />{busyAction === "connect" ? "Sending…" : member.connection_status === "request_sent" ? "Request sent" : "Request to connect"}</button>) : <button type="button" className="fkm-primary" onClick={messageMember} disabled={!canInteract || interactionBlocked}><MessageCircle size={18} aria-hidden="true" />{busyAction === "message" ? "Opening chat…" : "Message"}</button>}
                   </div>}
                 </div>
               </header>

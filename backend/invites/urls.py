@@ -38,6 +38,8 @@ from .booking_api import (
     DailyReferralSummaryView,
     PartnerBillPaidView,
 )
+from .foodwalk_partner_views import PublicFoodWalkPartnerMenusView
+from .partner_views import PublicPartnerMenusView
 
 
 # ============================================================
@@ -47,8 +49,10 @@ from .booking_api import (
 from .restaurant_views import (
     PartnerRestaurantListCreateView,
     PartnerRestaurantDetailView,
+    DiscoverPartnerRestaurantsView
 )
 
+from .booking_notifications import BookingNotificationsView
 
 # ============================================================
 # FOODKINDL SOCIAL TABLE BOOKING VIEWS
@@ -213,6 +217,12 @@ urlpatterns = [
         MemberTableBookingsView.as_view(),
         name="table-bookings",
     ),
+    
+    path(
+    "table-bookings/notifications/",
+    BookingNotificationsView.as_view(),
+    name="booking-notifications",
+),
 
     # Check whether a Dine Out invitation is eligible
     # for table booking.
@@ -293,5 +303,29 @@ urlpatterns = [
     "partner/table-bookings/<int:booking_id>/bill-paid/",
     PartnerBillPaidView.as_view(),
     name="partner-bill-paid",
+),
+    
+    path(
+        "partner/public-menus/",
+        PublicPartnerMenusView.as_view(),
+        name="public-partner-menus",
+    ),
+    
+ path(
+    "partner/public-menus/",
+    PublicPartnerMenusView.as_view(),
+    name="public-partner-menus",
+),
+
+path(
+    "partner/foodwalk-menus/",
+    PublicFoodWalkPartnerMenusView.as_view(),
+    name="public-foodwalk-partner-menus",
+),
+
+path(
+    "discover-partners/",
+    DiscoverPartnerRestaurantsView.as_view(),
+    name="discover-partner-restaurants"
 ),
 ]

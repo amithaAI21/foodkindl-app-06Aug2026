@@ -5,7 +5,7 @@ import { InvitationNotificationsProvider } from "./context/InvitationNotificatio
 import { useAuth, getAccountType } from "./context/AuthContext";
 import CanonicalUrl from "./components/CanonicalUrl";
 
-import LandingPage from "./assets/LandingPage.jsx";
+import LandingPage from "./pages/LandingPage.jsx";
 const AboutFoodKindl = lazy(() => import("./pages/AboutPage.jsx"));
 const PublicSOSTracking = lazy(() => import("./pages/PublicSOSTracking"));
 const Login = lazy(() => import("./pages/Login"));
@@ -21,6 +21,7 @@ const SafetyCentre = lazy(() => import("./pages/SafetyCentre"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 import NotFound from "./pages/NotFound";
+import { BookingNotificationsProvider } from "./context/BookingNotifications";
 // ============================================================
 // LOGGED-IN APP PAGES
 // ============================================================
@@ -363,6 +364,8 @@ export default function App() {
   const hideMessaging =
   isPartnerRoute ||
   [
+    "/connect-dashboard",
+    "/dashboard",
     "/",
     "/login",
     "/register",
@@ -377,27 +380,41 @@ export default function App() {
     "/investors",
     "/discover",
     "/ai-kitchen",
+    "/ai-kitchen/ingredients",
     "/connect",
     "/calendar",
     "/sos-safety",
     "/profile",
     "/notifications",
+    "/ai-kitchen/search"
   ].includes(location.pathname) ||
-  // Food Invites, including details and edit pages
+
+  // Food Invites
   location.pathname === "/food-invites" ||
   location.pathname.startsWith("/food-invites/") ||
+
   // Cook Together
   location.pathname === "/cook-together" ||
   location.pathname.startsWith("/cook-together/") ||
-  // Dine Out, including planning and detail pages
+
+  // Dine Out
   location.pathname === "/dine-out" ||
   location.pathname.startsWith("/dine-out/") ||
-  // Food Walk, including journey pages
+
+  // Food Walk
   location.pathname === "/food-walk" ||
   location.pathname.startsWith("/food-walk/");
+
   const invitationUserId = user && !isPartnerUser(user) ? user.id : null;
   return (
-    <InvitationNotificationsProvider key={invitationUserId ?? "guest"} userId={invitationUserId}>
+  <InvitationNotificationsProvider
+    key={invitationUserId ?? "guest"}
+    userId={invitationUserId}
+  >
+    <BookingNotificationsProvider
+      key={invitationUserId ?? "guest"}
+      userId={invitationUserId}
+    >
       <ScrollToTop />
       <CanonicalUrl />
       <ThemeController />
@@ -772,6 +789,7 @@ element={<PartnerOnly><PartnerDashboard /></PartnerOnly>}/>
             <MessagingDock />
           </Suspense>
         )}
+        </BookingNotificationsProvider>
     </InvitationNotificationsProvider>
   );
 }

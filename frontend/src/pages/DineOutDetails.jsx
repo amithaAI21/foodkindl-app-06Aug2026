@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   Check,
@@ -15,6 +15,7 @@ import { Link, useParams } from "react-router-dom";
 
 import api, { backendUrl } from "../api";
 import "../styles/DineOutDetails.css";
+import "../styles/DineOutDetailsBooking.css";
 
 
 function memberName(member) {
@@ -72,8 +73,213 @@ function openingHoursText(value) {
 }
 
 
+// Booking is available to the invitation host only. The server remains the
+// authority for restaurant registration, guest acceptance and eligibility.
+function DineOutBookingPanel({ dineOutId, invitation }) {
+  const externalId = String(invitation?.restaurant_external_id || "").trim();
+  const knownPartner = /^foodkindl-\d+$/.test(externalId);
+  const isHost = invitation?.is_host === true;
+  // If older invitation responses omit the external ID, let the server decide.
+  const enabled = isHost && /^\d+$/.test(String(dineOutId || "")) &&
+    (knownPartner || !externalId);
+  const [eligibility, setEligibility] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [notes, setNotes] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const activityRef = useRef(false);
+  activityRef.current = sending || confirming;
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let active = true;
+    let inFlight = null;
+
+    async function load(showLoading = false) {
+      if (inFlight || !active) return;
+      const controller = new AbortController();
+      inFlight = controller;
+      if (showLoading) setChecking(true);
+      try {
+        const { data } = await api.get(
+          `/table-bookings/eligibility/${dineOutId}/`,
+          { signal: controller.signal }
+        );
+        if (!active || controller.signal.aborted) return;
+        if (typeof data?.can_book !== "boolean") {
+          throw new Error("Unexpected booking eligibility response.");
+        }
+        setEligibility(data);
+        setError("");
+      } catch (err) {
+        if (!active || controller.signal.aborted) return;
+        setEligibility(null);
+        setError(err.response?.data?.detail || err.message || "Unable to check booking eligibility.");
+      } finally {
+        if (inFlight === controller) inFlight = null;
+        if (active && !controller.signal.aborted && showLoading) setChecking(false);
+      }
+    }
+
+    load(true);
+    // Recheck if another member accepts while the host views the invitation.
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !activityRef.current) load();
+    }, 20000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      inFlight?.abort();
+    };
+  }, [enabled, dineOutId, invitation?.accepted_guests, revision]);
+
+  if (!enabled) return null;
+
+  // Do not show the partner booking panel for an ordinary restaurant when
+  // the server definitively identifies it as a non-partner listing.
+  if (!knownPartner && eligibility?.can_book === false &&
+      !eligibility.booking &&
+      eligibility.detail === "Select a registered FoodKindl Partner.") {
+    return null;
+  }
+
+  const count = Number(eligibility?.guest_count);
+  const canBook = !checking && !sending && eligibility?.can_book === true &&
+    Number.isSafeInteger(count) && count >= 2 && count <= 20;
+  const existing = eligibility?.booking || null;
+  const countChanged = existing && Number(existing.guest_count) !== count;
+  const confirmedPartner = knownPartner || Boolean(eligibility?.restaurant_id) ||
+    Boolean(existing);
+
+  async function requestBooking(event) {
+    event.preventDefault();
+    if (!canBook || existing) return;
+
+    const expectedCount = count;
+    setSending(true);
+    setError("");
+    setNotice("");
+    try {
+      // Recheck immediately before the POST; no editable guest count is sent.
+      const { data: current } = await api.get(`/table-bookings/eligibility/${dineOutId}/`);
+      setEligibility(current);
+      if (current?.can_book !== true) {
+        setNotice(current?.detail || "This invitation is no longer eligible.");
+        return;
+      }
+      if (Number(current.guest_count) !== expectedCount) {
+        setNotice("Your group has changed. Review the new guest count and confirm again.");
+        return;
+      }
+
+      const { data: booking } = await api.post("/table-bookings/", {
+        dine_out_id: Number(dineOutId),
+        expected_guest_count: expectedCount,
+        special_request: notes.trim(),
+      });
+
+      setEligibility({
+        ...current,
+        can_book: false,
+        booking,
+        detail: "Booking request sent.",
+      });
+      setConfirming(false);
+      setNotes("");
+      setNotice("Booking request sent. The restaurant must accept it before it is confirmed.");
+    } catch (err) {
+      const status = err.response?.status;
+      if (status === 409) {
+        setNotice(err.response?.data?.detail || "Your group or booking has changed. Please review it again.");
+        setRevision(n => n + 1);
+      } else {
+        setError(err.response?.data?.detail || "Could not request a table.");
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="fk-detail-booking-panel" aria-labelledby="fk-detail-booking-title">
+      <div className="fk-detail-booking-head">
+        <div>
+          <h2 id="fk-detail-booking-title"><Utensils size={18} aria-hidden="true" /> Table booking</h2>
+          {confirmedPartner && (
+            <div className="fk-detail-booking-badges">
+              <span>FoodKindl Partner</span>
+              <span className="fk-detail-booking-offer">Immediate table reservations
+      </span>
+            </div>
+          )}
+        </div>
+        <button className="fk-detail-booking-refresh" type="button"
+          disabled={sending || checking}
+          onClick={() => { setError(""); setNotice(""); setRevision(n => n + 1); }}>Refresh</button>
+      </div>
+
+      {checking && <p className="fk-detail-booking-muted" role="status">Checking your booking eligibility…</p>}
+      {error && <p className="fk-detail-booking-error" role="alert">{error}</p>}
+      {notice && <p className="fk-detail-booking-notice" role="status">{notice}</p>}
+
+      {eligibility && (
+        <div className="fk-detail-booking-group">
+          <div><span>Host</span><strong>{eligibility.host_count ?? 1}</strong></div>
+          <div><span>Accepted guests</span><strong>{eligibility.accepted_guests ?? 0}</strong></div>
+          <div><span>Pending invitations</span><strong>{eligibility.pending_guests ?? "—"}</strong></div>
+          <div className="fk-detail-booking-total">
+            <span>{existing ? "Current group" : "Table required for"}</span>
+            <strong>{Number.isSafeInteger(count) ? `${count} people` : "—"}</strong>
+          </div>
+        </div>
+      )}
+
+      {existing ? (
+        <div className="fk-detail-booking-notice">
+          <strong>Booking status: {String(existing.status || "pending").replaceAll("_", " ")}</strong>
+          <p>Reserved party size: {existing.guest_count} people</p>
+          {existing.booking_reference && <p>Reference: {existing.booking_reference}</p>}
+          {existing.status === "pending" && <p>Awaiting restaurant confirmation.</p>}
+          {countChanged && <p>Your group has changed. Contact the restaurant to confirm a revised reservation.</p>}
+        </div>
+      ) : confirming && eligibility?.can_book === true ? (
+        <form className="fk-detail-booking-form" onSubmit={requestBooking}>
+          <label htmlFor="fk-detail-booking-notes">Special requests (optional)</label>
+          <textarea id="fk-detail-booking-notes" rows={3} value={notes} maxLength={2000}
+            disabled={sending} onChange={e => setNotes(e.target.value)}
+            placeholder="Seating preference, dietary needs or other requests…" />
+          <p className="fk-detail-booking-muted">Only confirmed participants are included. The restaurant must approve your request.</p>
+          <div className="fk-detail-booking-actions">
+            <button className="fk-detail-booking-primary" type="submit" disabled={!canBook}>
+              {sending ? "Sending…" : `Request table for ${count}`}
+            </button>
+            <button className="fk-detail-booking-secondary" type="button"
+              disabled={sending} onClick={() => setConfirming(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {!checking && eligibility?.can_book === false && (
+            <p className="fk-detail-booking-muted">{eligibility.detail || "Table booking is not available yet."}</p>
+          )}
+          <button className="fk-detail-booking-primary" type="button"
+            disabled={!canBook} onClick={() => { setError(""); setNotice(""); setConfirming(true); }}>
+            {canBook ? `Book a table for ${count}` : "Book a table"}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function DineOutDetails() {
-  const { dineOutId } = useParams();
+  // App.jsx currently uses :dineOutId. Also accept :id if an older route is in use.
+  const params = useParams();
+  const dineOutId = String(params.dineOutId ?? params.id ?? "").trim();
 
   const [invitation, setInvitation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -110,10 +316,18 @@ export default function DineOutDetails() {
       setResponseMessage("");
       setWikiFoodReference({ image: "", description: "", source: "" });
 
+      if (!/^\d+$/.test(dineOutId) ||
+          !Number.isSafeInteger(Number(dineOutId)) ||
+          Number(dineOutId) < 1) {
+        setError("Invalid invitation link. Open the invitation from My invitations.");
+        setLoading(false);
+        return;
+      }
+
+      const invitationPath = `/dineout/dine-outs/${dineOutId}/`;
+
       try {
-        const response = await api.get(
-          `/dineout/dine-outs/${dineOutId}/`
-        );
+        const response = await api.get(invitationPath);
 
         if (active) {
           setInvitation(response.data);
@@ -123,7 +337,20 @@ export default function DineOutDetails() {
 
         const status = requestError.response?.status;
 
-        if (status === 404) {
+        // Local troubleshooting only: do not log credentials or private response content.
+        if (import.meta.env.DEV) {
+          console.error("DINE & CONNECT: invitation load failed", {
+            invitationId: dineOutId,
+            apiBase: requestError.config?.baseURL || api.defaults?.baseURL,
+            requestPath: requestError.config?.url || invitationPath,
+            status,
+            message: requestError.message,
+          });
+        }
+
+        if (status === 401) {
+          setError("Please log in again to view this invitation.");
+        } else if (status === 404) {
           setError(
             "This invitation was not found, or it was not shared with you."
           );
@@ -226,7 +453,7 @@ export default function DineOutDetails() {
         action === "join"
           ? "You joined this Dine & Connect."
           : action === "accept"
-            ? "You accepted this Dine & Coonect invitation."
+            ? "You accepted this Dine & Connect invitation."
             : invitation.visibility === "public"
               ? "You left this Dine & Connect."
               : "You declined this Dine & Connect invitation."
@@ -522,6 +749,15 @@ export default function DineOutDetails() {
             </div>
           </article>
             </section>
+
+        {isHost && (
+          <DineOutBookingPanel
+            key={dineOutId}
+            dineOutId={dineOutId}
+            invitation={invitation}
+          />
+        )}
+
         {(searchedFood || restaurantMenuItems.length > 0) && (
           <section className="dineout-menu-details" aria-label="Menu details">
             <h2>Menu &amp; food discovery</h2>

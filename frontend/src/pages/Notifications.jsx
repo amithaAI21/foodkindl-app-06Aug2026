@@ -12,15 +12,20 @@ import {
   RefreshCw,
   Utensils,
   X,
-  AlertCircle
+  AlertCircle,
+  ArrowLeft
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import api from "../api";
+import { addCalendar } from "../context/InvitationNotifications";
 import {
-  useInvitationNotifications,
-  addCalendar
-} from "../context/InvitationNotifications";
+  useFoodKindlNotifications,
+  bookingDetailsPath,
+  bookingStatusTitle,
+  bookingMessage,
+  formatBookingDate,
+} from "../context/BookingNotifications";
 
 import "../styles/NotificationsCenter.css";
 
@@ -105,6 +110,11 @@ export default function Notifications() {
   const {
     reminders,
     reminderFailed,
+    bookingNotifications,
+    bookingUnreadCount,
+    bookingFailed,
+    bookingLoading,
+    bookingBusy,
     invitations,
     unreadCount,
     unreadKeys,
@@ -114,8 +124,10 @@ export default function Notifications() {
     refresh,
     failedSources,
     loading: invitationsLoading
-  } = useInvitationNotifications();
+  } = useFoodKindlNotifications();
+  
 
+  
   const [visitPrompts, setVisitPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState("");
@@ -276,12 +288,17 @@ export default function Notifications() {
   const total = invitations.length + visitPrompts.length;
 
   const hasUnavailable =
-    failedSources.length > 0 || visitUnavailable;
+    failedSources.length > 0 || visitUnavailable || bookingFailed;
 
   return (
     <main className="fk-notifications-page fkn-inbox">
-
+        <Link to="/dashboard" className="fkc-back-dashboard">
+    <ArrowLeft size={17} />
+    Back to Dashboard
+  </Link>
       <div className="fkn-shell">
+
+        
 
         {/* HEADER */}
 
@@ -326,7 +343,7 @@ export default function Notifications() {
         <div className="fkn-overview" role="status">
 
           <span className="fkn-overview-icon">
-            {loading || total || hasUnavailable
+            {loading || total || bookingUnreadCount || hasUnavailable
               ? <Inbox size={22} aria-hidden="true" />
               : <CheckCircle2 size={22} aria-hidden="true" />
             }
@@ -339,7 +356,9 @@ export default function Notifications() {
                 ? "Checking your inbox"
                 : total
                   ? `${total} ${total === 1 ? "item needs" : "items need"} your response`
-                  : hasUnavailable
+                  : bookingUnreadCount > 0
+                    ? `${bookingUnreadCount} new table booking ${bookingUnreadCount === 1 ? "update" : "updates"}`
+                    : hasUnavailable
                     ? "Some updates could not be checked"
                     : "You're all caught up"
               }
@@ -347,12 +366,14 @@ export default function Notifications() {
 
             <span>
               {loading
-                ? "Loading invitations and visit confirmations…"
+                ? "Loading invitations, table bookings and visit confirmations…"
                 : total
                   ? "Respond to invitations and confirm your recent visits."
-                  : hasUnavailable
+                  : bookingUnreadCount > 0
+                    ? "Check your confirmed restaurant bookings below."
+                    : hasUnavailable
                     ? "Refresh to check for more updates."
-                    : "New invitations and visit reminders will appear here."
+                    : "New invitations, table bookings and reminders will appear here."
               }
             </span>
 
@@ -393,6 +414,105 @@ export default function Notifications() {
             </button>
           </div>
         )}
+
+        {/* RESTAURANT TABLE CONFIRMATIONS */}
+        <section
+          className="fkn-panel fkn-booking-panel"
+          aria-labelledby="fkn-bookings-heading"
+          aria-busy={bookingLoading}
+        >
+          <div className="fkn-panel-heading">
+            <div>
+              <h2 id="fkn-bookings-heading">Table bookings</h2>
+              <p>Restaurant confirmations for your Dine &amp; Connect.</p>
+            </div>
+            {bookingUnreadCount > 0 && (
+              <span className="fk-inbox-unread">
+                {bookingUnreadCount} unread
+              </span>
+            )}
+          </div>
+
+          {bookingFailed && (
+            <p className="fkn-booking-empty" role="alert">
+              Booking updates could not be refreshed. Try Refresh.
+            </p>
+          )}
+
+          {bookingLoading && !bookingNotifications.length ? (
+            <p className="fkn-booking-empty">Checking table bookings…</p>
+          ) : !bookingNotifications.length && !bookingFailed ? (
+            <p className="fkn-booking-empty">No table booking confirmations yet.</p>
+          ) : null}
+
+          <div className="fkn-booking-list">
+            {bookingNotifications.map(item => {
+              const isUnread = unreadKeys.has(item.key);
+              const confirmed = item.booking_status === "confirmed";
+              return (
+                <article
+                  key={item.key}
+                  className={`fkn-card fkn-dine fkn-booking-card${isUnread ? " fk-inbox-unread-card" : ""}`}
+                >
+                  <div className="fkn-card-header">
+                    <span className="fkn-event-icon">
+                      <Utensils size={23} aria-hidden="true" />
+                    </span>
+
+                    <div className="fkn-event-main">
+                      <p className="fkn-type">Dine &amp; Connect</p>
+                      <h3>{bookingStatusTitle(item)} · {item.restaurant_name}</h3>
+                      <p className="fkn-host">{bookingMessage(item)}</p>
+                    </div>
+
+                    <div>
+                      {isUnread && <span className="fk-inbox-new">New</span>}
+                      <span className={`fkn-booking-status${confirmed ? "" : " fkn-booking-status--changed"}`}>
+                        {confirmed ? <CheckCircle2 size={15} aria-hidden="true" /> : null}
+                        {confirmed ? "Confirmed" : String(item.booking_status || "Updated").replaceAll("_", " ")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="fkn-booking-meta">
+                    <span>
+                      <CalendarDays size={16} aria-hidden="true" />
+                      {formatBookingDate(item)}
+                    </span>
+                    <span>
+                      <Utensils size={16} aria-hidden="true" />
+                      Table for {item.guest_count}
+                    </span>
+                  </div>
+
+                  <div className="fkn-actions">
+                    {item.dine_out_id != null && (
+                      <button
+                        type="button"
+                        className="fkn-detail"
+                        onClick={() => {
+                          markRead([item.key]);
+                          navigate(bookingDetailsPath(item));
+                        }}
+                      >
+                        View event <ArrowUpRight size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="fkn-detail"
+                      disabled={!isUnread || bookingBusy}
+                      onClick={() => markRead([item.key])}
+                    >
+                      {isUnread ? "Mark read" : "Read ✓"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
 
         {/* UPCOMING EVENT REMINDERS */}
 
@@ -529,12 +649,13 @@ export default function Notifications() {
                 {unreadCount > 0 && (
                   <>
                     <span className="fk-inbox-unread">
-                      {unreadCount} unread
+                      {unreadCount} unread notifications
                     </span>
 
                     <button
                       type="button"
                       className="fk-inbox-read-all"
+                      disabled={bookingBusy}
                       onClick={markAllRead}
                     >
                       Mark all as read

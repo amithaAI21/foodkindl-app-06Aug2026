@@ -1629,3 +1629,135 @@ class PartnerMenuPhotoView(
             status=
                 status.HTTP_200_OK,
         )
+        
+        
+# ============================================================
+# MEMBER VIEW — FOODKINDL PARTNER MENUS
+# ============================================================
+from django.db.models import Prefetch
+
+class PublicPartnerMenusView(APIView):
+    """
+    Read-only API for members to view FoodKindl partner
+    restaurants and their available menu items.
+    """
+
+    permission_classes = [
+        permissions.IsAuthenticated,
+    ]
+
+    def get(self, request):
+
+        menu_items = (
+            RestaurantMenuItem.objects
+            .filter(is_available=True)
+            .order_by(
+                "sort_order",
+                "category",
+                "name",
+            )
+        )
+
+        restaurants = (
+            Restaurant.objects
+            .filter(
+                is_active=True,
+                is_foodkindl_partner=True,
+                menu_items__is_available=True,
+            )
+            .prefetch_related(
+                Prefetch(
+                    "menu_items",
+                    queryset=menu_items,
+                    to_attr="available_menu_items",
+                )
+            )
+            .distinct()
+            .order_by("name")
+        )
+
+        results = []
+
+        for restaurant in restaurants:
+
+            items = []
+
+            for item in restaurant.available_menu_items:
+
+                items.append({
+                    "id": item.id,
+                    "name": item.name,
+                    "description": item.description,
+                    "category": item.category,
+                    "food_type": item.food_type,
+                    "price": str(item.price),
+                    "image_url": item.image_url,
+                    "is_popular": item.is_popular,
+                    "is_available": item.is_available,
+                })
+
+            if not items:
+                continue
+
+            results.append({
+                "id": restaurant.id,
+                "name": restaurant.name,
+                "restaurant_type": restaurant.restaurant_type,
+                "description": restaurant.description,
+                "cuisine": restaurant.cuisine,
+                "image_url": restaurant.image_url,
+                "city": restaurant.city,
+                "locality": restaurant.locality,
+                "menu_items": items,
+            })
+
+        return Response({
+            "count": len(results),
+            "results": results,
+        })
+        
+        
+
+
+from rest_framework import generics, permissions
+from django.db.models import Q
+
+from .models import Restaurant
+from .restaurant_serializers import RestaurantPartnerSerializer
+
+
+class DiscoverPartnerRestaurantsView(generics.ListAPIView):
+    """
+    Public API for finding active FoodKindl partner restaurants.
+    """
+
+    serializer_class = RestaurantPartnerSerializer
+    permission_classes = [permissions.AllowAny]
+
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = (
+            Restaurant.objects
+            .filter(
+                is_foodkindl_partner=True,
+                is_active=True,
+            )
+            .prefetch_related("images")
+            .order_by("-created_at")
+        )
+
+        search = self.request.query_params.get(
+            "search", ""
+        ).strip()
+
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search)
+                | Q(cuisine__icontains=search)
+                | Q(city__icontains=search)
+                | Q(locality__icontains=search)
+            )
+
+        return queryset
+

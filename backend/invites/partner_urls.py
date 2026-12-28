@@ -11,6 +11,7 @@ from .partner_views import (
     PartnerRestaurantMainPhotoView,
     PartnerRestaurantPhotoDeleteView,
     PartnerRestaurantPhotosView,
+    DiscoverPartnerRestaurantsView,
 )
 
 
@@ -90,4 +91,10 @@ urlpatterns = [
         PartnerMenuPhotoView.as_view(),
         name="partner-menu-photo",
     ),
+    
+    path(
+    "discover-partners/",
+    DiscoverPartnerRestaurantsView.as_view(),
+    name="discover-partner-restaurants",
+),
 ]

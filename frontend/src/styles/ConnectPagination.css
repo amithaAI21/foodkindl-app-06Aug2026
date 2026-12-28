@@ -1,0 +1,73 @@
+/* Only the All members / All other members directory grid. */
+.fkc-paged-members {
+  scroll-margin-top: 96px;
+}
+
+.fkc-directory-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 16px;
+  margin: 12px 0 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(199, 126, 74, .32);
+  background: rgba(151, 87, 49, .08);
+  color: inherit;
+  font-size: 13px;
+}
+
+.fkc-directory-range {
+  opacity: .88;
+  line-height: 1.45;
+}
+
+.fkc-directory-page-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fkc-directory-page-number {
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fkc-directory-page-arrow {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  flex: none;
+  border: 1px solid rgba(218, 117, 60, .65);
+  border-radius: 10px;
+  background: #bd5525;
+  color: #fff;
+  cursor: pointer;
+  transition: background .18s ease, opacity .18s ease;
+}
+
+.fkc-directory-page-arrow:hover:not(:disabled) {
+  background: #a8451a;
+}
+.fkc-directory-page-arrow:disabled {
+  opacity: .36;
+  cursor: not-allowed;
+}
+.fkc-directory-page-arrow:focus-visible {
+  outline: 2px solid #e98c53;
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .fkc-directory-pagination {
+    padding: 12px;
+    flex-direction: column;
+    text-align: center;
+    justify-content: center;
+  }
+}

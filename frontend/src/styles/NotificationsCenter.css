@@ -405,3 +405,404 @@
     font-size: 10px;
   }
 }
+
+
+.fkc-back-wrapper {
+  margin-bottom: 18px;
+}
+
+.fkc-back-dashboard {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b422c;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.fkc-back-dashboard:hover {
+  color: #a56b42;
+}
+
+
+
+
+
+/* =========================================================
+   TABLE BOOKING CONFIRMATION NOTIFICATIONS
+========================================================= */
+
+.fkn-table-bookings {
+  margin-bottom: 24px;
+}
+
+.fkn-table-booking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fkn-table-confirmed-card {
+  border: 1px solid #b9e8d0;
+  background: linear-gradient(135deg, #f4fff8, #ffffff);
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.fkn-table-confirmed-card .fkn-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.fkn-table-confirmed-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  color: #13834b;
+  background: #dff8e9;
+}
+
+.fkn-table-confirmed-card .fkn-event-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.fkn-table-confirmed-card .fkn-event-main h3 {
+  margin: 4px 0 6px;
+  font-size: 19px;
+  font-weight: 750;
+  color: #174b32;
+}
+
+.fkn-table-confirmed-card .fkn-host {
+  margin: 0;
+  color: #52665a;
+  line-height: 1.6;
+}
+
+.fkn-table-confirmed-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 30px;
+  background: #dff8e9;
+  color: #137a45;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.fkn-table-confirmed-card .fkn-event-meta {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #dcefe3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+}
+
+.fkn-table-confirmed-card .fkn-event-meta p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: #52665a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fkn-table-confirmed-card .fkn-event-meta svg {
+  flex-shrink: 0;
+  color: #18864f;
+}
+
+.fkn-booking-reference {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px dashed #a7d9ba;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.fkn-booking-reference span {
+  color: #65776b;
+  font-size: 12px;
+}
+
+.fkn-booking-reference strong {
+  color: #174b32;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+}
+
+.fkn-booking-request {
+  margin-top: 12px;
+  color: #52665a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.fkn-booking-request strong {
+  color: #174b32;
+}
+
+@media (max-width: 600px) {
+  .fkn-table-confirmed-card {
+    padding: 15px;
+  }
+
+  .fkn-table-confirmed-card .fkn-card-header {
+    flex-wrap: wrap;
+  }
+
+  .fkn-table-confirmed-label {
+    margin-left: 62px;
+  }
+
+  .fkn-table-confirmed-card .fkn-event-meta {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .fkn-booking-reference {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* =========================================
+   TABLE BOOKING NOTIFICATIONS
+========================================= */
+
+.fkn-table-bookings {
+  background: linear-gradient(
+    145deg,
+    #21140f 0%,
+    #2b1a13 100%
+  );
+  border: 1px solid rgba(226, 163, 111, 0.28);
+  border-radius: 22px;
+  padding: 28px;
+  margin-bottom: 30px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.2);
+}
+
+.fkn-table-bookings h2 {
+  color: #fff0df;
+  font-size: 27px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.fkn-table-bookings p {
+  color: #cdb9a7;
+}
+
+.fkn-table-booking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.fkn-table-confirmed-card {
+  position: relative;
+  background: linear-gradient(
+    145deg,
+    #352219,
+    #291a14
+  );
+  border: 1px solid rgba(231, 166, 119, 0.3);
+  border-left: 4px solid #e9a477;
+  border-radius: 18px;
+  padding: 24px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fkn-table-confirmed-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 25px rgba(0, 0, 0, 0.25);
+}
+
+/* Confirmation icon */
+
+.fkn-table-confirmed-icon {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  border-radius: 15px;
+  background: #d9f8e9;
+  color: #08794d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Booking heading */
+
+.fkn-table-confirmed-card h3 {
+  color: #f5c49d;
+  font-size: 19px;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+.fkn-table-confirmed-card .booking-title {
+  color: #a5edc7;
+  font-size: 21px;
+  font-weight: 750;
+  margin: 8px 0;
+}
+
+.fkn-table-confirmed-card .booking-description {
+  color: #d8c5b5;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* Confirmed badge */
+
+.fkn-table-confirmed-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #d9f8e9;
+  color: #08794d;
+  border: 1px solid #a8e8c8;
+  border-radius: 30px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Booking information */
+
+.fkn-table-booking-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  border-top: 1px solid rgba(231, 202, 176, 0.25);
+  margin-top: 22px;
+  padding-top: 20px;
+}
+
+.fkn-table-booking-meta > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #e4cbb6;
+  font-size: 14px;
+}
+
+.fkn-table-booking-meta svg {
+  color: #e9a477;
+  flex-shrink: 0;
+}
+
+/* Booking reference */
+
+.fkn-table-booking-reference {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 17px 20px;
+  background: rgba(255, 235, 216, 0.08);
+  border: 1px dashed rgba(231, 166, 119, 0.45);
+  border-radius: 13px;
+  color: #d9c4b1;
+  font-size: 14px;
+}
+
+.fkn-table-booking-reference strong {
+  color: #ffcfaa;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+}
+
+/* Section count badge */
+
+.fkn-table-bookings .section-count {
+  min-width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #70452c;
+  color: #fff1e3;
+  border: 1px solid rgba(255, 198, 153, 0.4);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Overview notification banner */
+
+.fkn-notification-overview {
+  background: linear-gradient(
+    110deg,
+    #392319,
+    #291911
+  );
+  border: 1px solid rgba(231, 166, 119, 0.38);
+  border-radius: 18px;
+  padding: 20px 24px;
+  color: #fff0df;
+}
+
+.fkn-notification-overview strong {
+  color: #ffcfaa;
+  font-size: 17px;
+}
+
+.fkn-notification-overview p {
+  color: #d7c0ad;
+  margin-top: 5px;
+}
+
+/* Mobile */
+
+@media (max-width: 650px) {
+  .fkn-table-bookings {
+    padding: 17px;
+    border-radius: 16px;
+  }
+
+  .fkn-table-bookings h2 {
+    font-size: 21px;
+  }
+
+  .fkn-table-confirmed-card {
+    padding: 17px;
+  }
+
+  .fkn-table-booking-meta {
+    flex-direction: column;
+    gap: 13px;
+  }
+
+  .fkn-table-booking-reference {
+    flex-direction: column;
+    align-items: flex-start;
+    overflow-wrap: anywhere;
+  }
+
+  .fkn-table-confirmed-label {
+    font-size: 12px;
+    padding: 7px 11px;
+  }
+}

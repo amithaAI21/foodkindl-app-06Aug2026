@@ -1,0 +1,428 @@
+
+.fkd-partner-directory {
+  width: 100%;
+  max-width: 1250px;
+  margin: 0 auto;
+  padding: 28px;
+  color: #f7eee7;
+  box-sizing: border-box;
+}
+
+/* HEADER */
+.fkd-directory-header {
+  margin-bottom: 26px;
+}
+
+.fkd-directory-header > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+  color: #e39a65;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 20px;
+}
+
+.fkd-directory-header > button:hover {
+  color: #ffc08e;
+}
+
+.fkd-directory-header h2 {
+  margin: 0 0 9px;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  color: #fff8f2;
+}
+
+.fkd-directory-header p {
+  margin: 0;
+  color: #b8a69a;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* SEARCH */
+.fkd-directory-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 17px;
+  max-width: 650px;
+  background: #211a16;
+  border: 1px solid #49382d;
+  border-radius: 12px;
+  color: #df9560;
+  margin-bottom: 30px;
+  transition: border-color 0.2s ease;
+}
+
+.fkd-directory-search:focus-within {
+  border-color: #c77a48;
+}
+
+.fkd-directory-search input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+}
+
+.fkd-directory-search input::placeholder {
+  color: #907f72;
+}
+
+/* RESTAURANT GRID */
+.fkd-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.fkd-directory-card {
+  overflow: hidden;
+  border: 1px solid #403027;
+  border-radius: 16px;
+  background: #201813;
+  color: #fff;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.fkd-directory-card:hover {
+  transform: translateY(-4px);
+  border-color: #a96840;
+}
+
+.fkd-directory-image {
+  height: 205px;
+  display: grid;
+  place-items: center;
+  background: #30231b;
+  color: #d18a55;
+  overflow: hidden;
+}
+
+.fkd-directory-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.fkd-directory-card:hover .fkd-directory-image img {
+  transform: scale(1.04);
+}
+
+.fkd-directory-card-body {
+  padding: 19px;
+}
+
+.fkd-directory-card-body h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: #fff8f2;
+}
+
+.fkd-directory-card-body p {
+  color: #c4a995;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.fkd-directory-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 12px;
+  color: #c1afa2;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fkd-directory-detail svg {
+  flex-shrink: 0;
+  color: #dc9561;
+  margin-top: 2px;
+}
+
+/* OFFER */
+.fkd-directory-offer {
+  margin: 17px 0;
+  padding: 11px 13px;
+  border-radius: 9px;
+  background: rgba(185, 101, 53, 0.13);
+  border: 1px solid rgba(185, 101, 53, 0.25);
+  color: #f1ad7b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fkd-directory-booking {
+  display: inline-flex;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(111, 170, 117, 0.12);
+  color: #a8d9ad;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+
+/* BUTTON */
+.fkd-directory-card-body > button {
+  width: 100%;
+  padding: 13px;
+  border: 0;
+  border-radius: 9px;
+  background: #b96535;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  transition: background 0.2s ease;
+}
+
+.fkd-directory-card-body > button:hover {
+  background: #d17b48;
+}
+
+/* EMPTY STATE */
+.fkd-directory-empty,
+.fkd-directory-message {
+  padding: 55px 20px;
+  text-align: center;
+  color: #b6a397;
+}
+
+.fkd-directory-empty svg {
+  color: #d18a55;
+}
+
+.fkd-directory-empty h3 {
+  color: #fff;
+  margin: 15px 0 8px;
+}
+
+/* RESTAURANT PROFILE */
+.fkd-restaurant-profile {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.fkd-restaurant-profile .fkd-directory-header {
+  margin-bottom: 22px;
+}
+
+/* GALLERY */
+.fkd-restaurant-gallery {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  grid-template-rows: 220px;
+  gap: 12px;
+  margin: 24px 0;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.fkd-restaurant-gallery > div {
+  overflow: hidden;
+  background: #30231b;
+}
+
+.fkd-restaurant-gallery > div:first-child {
+  grid-row: span 1;
+}
+
+.fkd-restaurant-gallery img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.fkd-restaurant-gallery img:hover {
+  transform: scale(1.04);
+}
+
+/* PROFILE CONTENT */
+.fkd-restaurant-profile-content {
+  padding: 22px 0;
+}
+
+.fkd-restaurant-profile-content h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 0 15px;
+  color: #fff4eb;
+  font-size: 19px;
+}
+
+.fkd-restaurant-profile-content > p {
+  color: #c5b2a4;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+/* DETAILS */
+.fkd-restaurant-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.fkd-restaurant-info p {
+  margin: 0;
+  padding: 15px;
+  background: #211a16;
+  border: 1px solid #403027;
+  border-radius: 10px;
+  color: #c7b5a8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.fkd-restaurant-info strong {
+  color: #e5a274;
+}
+
+/* MAP */
+.fkd-restaurant-map {
+  margin: 18px 0;
+  overflow: hidden;
+  border: 1px solid #49382d;
+  border-radius: 14px;
+  background: #211a16;
+}
+
+.fkd-map-directions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 8px 0 22px;
+  padding: 13px 19px;
+  background: #b96535;
+  color: white;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px;
+  transition: background 0.2s ease;
+}
+
+.fkd-map-directions:hover {
+  background: #d17b48;
+}
+
+/* RESPONSIVE */
+@media (max-width: 950px) {
+  .fkd-directory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fkd-restaurant-gallery {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 200px;
+  }
+
+  .fkd-restaurant-gallery > div:first-child {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 600px) {
+  .fkd-partner-directory {
+    padding: 16px;
+  }
+
+  .fkd-directory-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .fkd-directory-image {
+    height: 190px;
+  }
+
+  .fkd-restaurant-info {
+    grid-template-columns: 1fr;
+  }
+
+  .fkd-restaurant-gallery {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 180px 140px;
+    gap: 8px;
+  }
+
+  .fkd-restaurant-gallery > div:first-child {
+    grid-column: span 2;
+  }
+
+  .fkd-restaurant-gallery img {
+    min-height: 0;
+  }
+
+  .fkd-restaurant-profile-content {
+    padding: 12px 0;
+  }
+}
+
+.fkd-directory-image {
+  width: 100%;
+  height: 210px;
+  overflow: hidden;
+  background: #eee8df;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fkd-directory-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fkd-directory-image .fkd-image-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8b684d;
+  background: #eee8df;
+}
+
+.fkd-directory-image {
+  width: 100%;
+  height: 210px;
+  overflow: hidden;
+  background: #eee8df;
+  position: relative;
+}
+
+.fkd-directory-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fkd-card-image-fallback {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: #8b684d;
+  background: #eee8df;
+}

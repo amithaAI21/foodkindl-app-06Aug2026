@@ -1,91 +1,39 @@
-from testimonials.services import record_feature_experience
-from .google_places import is_food_place
-import math
 import logging
-
-
+import math
 
 import requests
-
-from django.db.models import Q
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
-
-from rest_framework import (
-
-    permissions,
-
-    status,
-
-    viewsets,
-
-)
-
+from django.db import transaction
+from django.db.models import Count, Exists, F, OuterRef, Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
-
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.generics import ListAPIView
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-
-
-from .models import (
-
-    DineOut,
-
-    DineOutResponse,
-
-)
-
-from .serializers import (
-
-    DineOutResponseSerializer,
-
-    DineOutSerializer,
-
-)
-
-
-
-
-
-from django.contrib.auth import get_user_model
-
-from rest_framework.generics import ListAPIView
-
-from rest_framework.permissions import IsAuthenticated
-
-from django.db import transaction
-
-from .serializers import DineOutMemberSerializer
-
-
-
-from django.db import transaction
-
-from django.shortcuts import get_object_or_404
-
-
-
-from rest_framework import (
-
-    permissions,
-
-    status,
-
-    viewsets,
-
-)
-
-from rest_framework.decorators import action
-
-from rest_framework.response import Response
-
-
-
-from .google_places import search_google_places, search_locations, PlacesUnavailable
-from rest_framework.throttling import UserRateThrottle
 from invites.models import Restaurant as FoodKindlRestaurant
+from testimonials.services import record_feature_experience
 
+from .google_places import (
+    PlacesUnavailable,
+    is_food_place,
+    search_google_places,
+    search_locations,
+)
+from .models import DineOut, DineOutResponse
+from .serializers import (
+    DineOutMemberSerializer,
+    DineOutResponseSerializer,
+    DineOutSerializer,
+    eligible_members_for,
+    is_foodkindl_member,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -412,479 +360,262 @@ class RestaurantRecommendationView(APIView):
         })
 
 
-class DineOutViewSet(
-
-    viewsets.ModelViewSet
-
-):
-
+class DineOutViewSet(viewsets.ModelViewSet):
     serializer_class = DineOutSerializer
-
-    permission_classes = [
-
-        permissions.IsAuthenticated,
-
-    ]
-
-
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-
         user = self.request.user
-
-
-
-        return (
-
-            DineOut.objects
-
-            .select_related("host")
-
-            .prefetch_related(
-
-                "invited_members",
-
-                "responses",
-
-                "responses__guest",
-
-            )
-
-            .filter(
-
-                Q(host=user)
-
-                | Q(
-
-                    status=DineOut.Status.PUBLISHED,
-
-                    visibility=DineOut.Visibility.PUBLIC,
-
-                )
-
-                | Q(
-
-                    status=DineOut.Status.PUBLISHED,
-
-                    visibility=DineOut.Visibility.INVITED_ONLY,
-
-                    invited_members=user,
-
-                )
-
-            )
-
-            .distinct()
-
+        queryset = (
+            DineOut.objects.select_related("host")
+            .prefetch_related("invited_members", "responses", "responses__guest")
         )
 
+        # A guest can see an invitation but cannot edit or delete it.
+        if self.action in {"update", "partial_update", "destroy"}:
+            return queryset.filter(host=user)
 
+        if not is_foodkindl_member(user):
+            return queryset.filter(host=user)
+
+        visible_to_member = (
+            DineOut.objects.filter(
+                status=DineOut.Status.PUBLISHED,
+                host_id__in=eligible_members_for(user).order_by().values("pk"),
+            )
+            .filter(
+                Q(visibility=DineOut.Visibility.PUBLIC)
+                | Q(
+                    visibility=DineOut.Visibility.INVITED_ONLY,
+                    invited_members=user,
+                )
+            )
+        )
+
+        profile = user.profile
+        if not profile.is_verified:
+            visible_to_member = visible_to_member.filter(verified_only=False)
+        if str(getattr(profile, "gender", "") or "").strip().lower() != "female":
+            visible_to_member = visible_to_member.filter(women_only=False)
+
+        return queryset.filter(
+            Q(host=user)
+            | Q(pk__in=visible_to_member.order_by().values("pk"))
+        ).distinct()
 
     def perform_create(self, serializer):
+        if not is_foodkindl_member(self.request.user):
+            raise PermissionDenied("Only FoodKindl members can create Dine Out invitations.")
 
         dine_out = serializer.save(host=self.request.user)
         if dine_out.status == DineOut.Status.PUBLISHED:
             record_feature_experience(self.request.user, "dine_out")
 
+    @action(detail=False, methods=["get"], url_path="invitations")
+    def invitations(self, request):
+        """
+        Pending, upcoming invitations for this member:
+        public events + private events explicitly shared with them.
+        """
+        already_responded = DineOutResponse.objects.filter(
+            dine_out_id=OuterRef("pk"),
+            guest=request.user,
+            status__in=[
+                DineOutResponse.Status.ACCEPTED,
+                DineOutResponse.Status.DECLINED,
+            ],
+        )
 
+        queryset = (
+            self.get_queryset()
+            .filter(
+                status=DineOut.Status.PUBLISHED,
+                starts_at__gt=timezone.now(),
+            )
+            .exclude(host=request.user)
+            .annotate(
+                has_responded=Exists(already_responded),
+                accepted_count=Count(
+                    "responses",
+                    filter=Q(responses__status=DineOutResponse.Status.ACCEPTED),
+                    distinct=True,
+                ),
+            )
+            .filter(
+                has_responded=False,
+                accepted_count__lt=F("maximum_guests"),
+            )
+            .order_by("-created_at", "-pk")
+        )
 
-    @action(
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
 
-        detail=True,
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
 
-        methods=["post"],
+    def _locked_visible_event(self, pk):
+        # Lock only the event row; PostgreSQL cannot lock a DISTINCT query.
+        # Check visibility before and after the lock without exposing private events.
+        get_object_or_404(self.get_queryset(), pk=pk)
+        dine_out = get_object_or_404(
+            DineOut.objects.select_for_update(),
+            pk=pk,
+        )
+        if not self.get_queryset().filter(pk=pk).exists():
+            raise NotFound()
+        return dine_out
 
-        url_path="accept",
+    @action(detail=True, methods=["post"], url_path="accept")
+    def accept(self, request, pk=None):
+        # Existing notification screen sends /accept/ for both types.
+        return self._attend(request, pk)
 
-    )
+    @action(detail=True, methods=["post"], url_path="join")
+    def join(self, request, pk=None):
+        # Public Dine Out details page continues to use /join/.
+        return self._attend(request, pk, public_only=True)
 
     @transaction.atomic
-
-    def accept(self, request, pk=None):
-
-        dine_out = get_object_or_404(
-
-            DineOut.objects
-
-            .select_for_update()
-
-            .prefetch_related("invited_members"),
-
-            pk=pk,
-
-        )
-
-
-
-        if dine_out.status != DineOut.Status.PUBLISHED:
-
-            return Response(
-
-                {"detail": "This Dine Out is not available."},
-
-                status=status.HTTP_400_BAD_REQUEST,
-
-            )
-
-
-
-        if dine_out.host_id == request.user.id:
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "The host cannot accept their own invitation."
-
-                    ),
-
-                },
-
-                status=status.HTTP_400_BAD_REQUEST,
-
-            )
-
-
-
-        if dine_out.visibility != DineOut.Visibility.INVITED_ONLY:
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "Use Join for a public Dine Out."
-
-                    ),
-
-                },
-
-                status=status.HTTP_400_BAD_REQUEST,
-
-            )
-
-
-
-        if not dine_out.invited_members.filter(
-
-            id=request.user.id
-
-        ).exists():
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "You are not a selected guest for this Dine Out."
-
-                    ),
-
-                },
-
-                status=status.HTTP_403_FORBIDDEN,
-
-            )
-
-
-
-        existing_response = (
-
-            DineOutResponse.objects
-
-            .filter(
-
-                dine_out=dine_out,
-
-                guest=request.user,
-
-            )
-
-            .first()
-
-        )
-
-
+    def _attend(self, request, pk, public_only=False):
+        dine_out = self._locked_visible_event(pk)
 
         if (
-
-            existing_response
-
-            and existing_response.status
-
-            == DineOutResponse.Status.ACCEPTED
-
+            dine_out.status != DineOut.Status.PUBLISHED
+            or dine_out.host_id == request.user.id
         ):
-
-            record_feature_experience(request.user, "dine_out")
             return Response(
+                {"detail": "This Dine Out cannot be accepted."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        if public_only and dine_out.visibility != DineOut.Visibility.PUBLIC:
+            return Response(
+                {"detail": "Only selected guests can accept a private Dine Out."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (
+            dine_out.visibility == DineOut.Visibility.INVITED_ONLY
+            and not dine_out.invited_members.filter(pk=request.user.pk).exists()
+        ):
+            return Response(
+                {"detail": "You are not a selected guest for this Dine Out."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        existing_response = DineOutResponse.objects.filter(
+            dine_out=dine_out,
+            guest=request.user,
+        ).first()
+
+        if (
+            existing_response is not None
+            and existing_response.status == DineOutResponse.Status.ACCEPTED
+        ):
+            return Response(
                 DineOutResponseSerializer(
-
-                    existing_response,
-
-                    context={"request": request},
-
+                    existing_response, context={"request": request}
                 ).data,
-
                 status=status.HTTP_200_OK,
-
             )
 
-
-
-        accepted_count = (
-
-            DineOutResponse.objects
-
-            .filter(
-
-                dine_out=dine_out,
-
-                status=DineOutResponse.Status.ACCEPTED,
-
+        if dine_out.starts_at <= timezone.now():
+            return Response(
+                {"detail": "This Dine Out has already started."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-            .count()
-
-        )
-
-
+        accepted_count = DineOutResponse.objects.filter(
+            dine_out=dine_out,
+            status=DineOutResponse.Status.ACCEPTED,
+        ).count()
 
         if accepted_count >= dine_out.maximum_guests:
-
             return Response(
-
                 {"detail": "This Dine Out is already full."},
-
                 status=status.HTTP_409_CONFLICT,
-
             )
 
-
-
-        invitation_response, _ = (
-
-            DineOutResponse.objects
-
-            .update_or_create(
-
-                dine_out=dine_out,
-
-                guest=request.user,
-
-                defaults={
-
-                    "status": DineOutResponse.Status.ACCEPTED,
-
-                },
-
-            )
-
+        invitation_response, _ = DineOutResponse.objects.update_or_create(
+            dine_out=dine_out,
+            guest=request.user,
+            defaults={"status": DineOutResponse.Status.ACCEPTED},
         )
-
-
 
         record_feature_experience(request.user, "dine_out")
         return Response(
-
             DineOutResponseSerializer(
-
-                invitation_response,
-
-                context={"request": request},
-
+                invitation_response, context={"request": request}
             ).data,
-
             status=status.HTTP_200_OK,
-
         )
 
-
-
-    @action(
-
-        detail=True,
-
-        methods=["post"],
-
-        url_path="decline",
-
-    )
-
+    @action(detail=True, methods=["post"], url_path="decline")
     @transaction.atomic
-
     def decline(self, request, pk=None):
+        dine_out = self._locked_visible_event(pk)
 
-        dine_out = get_object_or_404(
-
-            DineOut.objects.select_for_update(),
-
-            pk=pk,
-
-        )
-
-
+        if dine_out.status != DineOut.Status.PUBLISHED:
+            return Response(
+                {"detail": "This Dine Out is not available."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         if dine_out.host_id == request.user.id:
-
             return Response(
-
-                {
-
-                    "detail": (
-
-                        "The host cannot decline their own Dine Out."
-
-                    ),
-
-                },
-
+                {"detail": "The host cannot decline their own Dine Out."},
                 status=status.HTTP_400_BAD_REQUEST,
-
             )
-
-
 
         if (
-
-            dine_out.visibility
-
-            == DineOut.Visibility.INVITED_ONLY
-
-            and not dine_out.invited_members.filter(
-
-                id=request.user.id
-
-            ).exists()
-
+            dine_out.visibility == DineOut.Visibility.INVITED_ONLY
+            and not dine_out.invited_members.filter(pk=request.user.pk).exists()
         ):
-
             return Response(
-
-                {
-
-                    "detail": (
-
-                        "You are not a selected guest for this Dine Out."
-
-                    ),
-
-                },
-
+                {"detail": "You are not a selected guest for this Dine Out."},
                 status=status.HTTP_403_FORBIDDEN,
-
             )
 
-
-
-        invitation_response, _ = (
-
-            DineOutResponse.objects
-
-            .update_or_create(
-
-                dine_out=dine_out,
-
-                guest=request.user,
-
-                defaults={
-
-                    "status": DineOutResponse.Status.DECLINED,
-
-                },
-
-            )
-
+        invitation_response, _ = DineOutResponse.objects.update_or_create(
+            dine_out=dine_out,
+            guest=request.user,
+            defaults={"status": DineOutResponse.Status.DECLINED},
         )
-
-
 
         return Response(
-
             DineOutResponseSerializer(
-
-                invitation_response,
-
-                context={"request": request},
-
+                invitation_response, context={"request": request}
             ).data,
-
             status=status.HTTP_200_OK,
-
         )
 
-
-
-    @action(
-
-        detail=False,
-
-        methods=["get"],
-
-        url_path="mine",
-
-    )
-
+    @action(detail=False, methods=["get"], url_path="mine")
     def mine(self, request):
-
         queryset = (
-
             self.get_queryset()
-
             .filter(
-
                 Q(host=request.user)
-
                 | Q(invited_members=request.user)
-
                 | Q(
-
                     responses__guest=request.user,
-
-                    responses__status=(
-
-                        DineOutResponse.Status.ACCEPTED
-
-                    ),
-
+                    responses__status=DineOutResponse.Status.ACCEPTED,
                 )
-
             )
-
             .distinct()
-
         )
-
-
 
         page = self.paginate_queryset(queryset)
-
-
-
         if page is not None:
-
             serializer = self.get_serializer(page, many=True)
-
             return self.get_paginated_response(serializer.data)
 
-
-
         serializer = self.get_serializer(queryset, many=True)
-
         return Response(serializer.data)
 
-
-
-    @action(
-    detail=True,
-    methods=["post"],
-    url_path="cancel-booking",
-    )
+    @action(detail=True, methods=["post"], url_path="cancel-booking")
     @transaction.atomic
     def cancel_booking(self, request, pk=None):
         dine_out = get_object_or_404(
@@ -909,376 +640,19 @@ class DineOutViewSet(
 
         dine_out.booking_status = DineOut.BookingStatus.CANCELLED
         dine_out.save(update_fields=["booking_status", "updated_at"])
-
         return Response(self.get_serializer(dine_out).data)
-        
-    
-    @action(
-
-        detail=False,
-
-        methods=["get"],
-
-        url_path="invitations",
-
-    )
-
-    def invitations(self, request):
-
-        queryset = (
-
-            DineOut.objects
-
-            .select_related("host")
-
-            .prefetch_related(
-
-                "invited_members",
-
-                "responses",
-
-                "responses__guest",
-
-            )
-
-            .filter(
-
-                status=DineOut.Status.PUBLISHED,
-
-                visibility=DineOut.Visibility.INVITED_ONLY,
-
-                invited_members=request.user,
-
-            )
-
-            .distinct()
-
-        )
-
-
-
-        page = self.paginate_queryset(queryset)
-
-
-
-        if page is not None:
-
-            serializer = self.get_serializer(page, many=True)
-
-            return self.get_paginated_response(serializer.data)
-
-
-
-        serializer = self.get_serializer(queryset, many=True)
-
-        return Response(serializer.data)
-
-
-
-    @action(
-
-        detail=True,
-
-        methods=["post"],
-
-        url_path="join",
-
-    )
-
-    @transaction.atomic
-
-    def join(self, request, pk=None):
-
-        dine_out = get_object_or_404(
-
-            DineOut.objects
-
-            .select_for_update(),
-
-            pk=pk,
-
-        )
-
-
-
-        if (
-
-            dine_out.status
-
-            != DineOut.Status.PUBLISHED
-
-        ):
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "This Dine Out is not available."
-
-                    ),
-
-                },
-
-                status=(
-
-                    status
-
-                    .HTTP_400_BAD_REQUEST
-
-                ),
-
-            )
-
-
-
-        if (
-
-            dine_out.visibility
-
-            != DineOut.Visibility.PUBLIC
-
-        ):
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "This is a private Dine Out. "
-
-                        "Only selected guests can accept it."
-
-                    ),
-
-                },
-
-                status=(
-
-                    status
-
-                    .HTTP_403_FORBIDDEN
-
-                ),
-
-            )
-
-
-
-        if (
-
-            dine_out.host_id
-
-            == request.user.id
-
-        ):
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "The host is already attending."
-
-                    ),
-
-                },
-
-                status=(
-
-                    status
-
-                    .HTTP_400_BAD_REQUEST
-
-                ),
-
-            )
-
-
-
-        existing_response = (
-
-            DineOutResponse.objects
-
-            .filter(
-
-                dine_out=dine_out,
-
-                guest=request.user,
-
-            )
-
-            .first()
-
-        )
-
-
-
-        if (
-
-            existing_response
-
-            and existing_response.status
-
-            == DineOutResponse.Status.ACCEPTED
-
-        ):
-
-            record_feature_experience(request.user, "dine_out")
-            return Response(
-
-                DineOutResponseSerializer(
-
-                    existing_response
-
-                ).data,
-
-                status=status.HTTP_200_OK,
-
-            )
-
-
-
-        accepted_count = (
-
-            DineOutResponse.objects
-
-            .filter(
-
-                dine_out=dine_out,
-
-                status=(
-
-                    DineOutResponse
-
-                    .Status
-
-                    .ACCEPTED
-
-                ),
-
-            )
-
-            .count()
-
-        )
-
-
-
-        if (
-
-            accepted_count
-
-            >= dine_out.maximum_guests
-
-        ):
-
-            return Response(
-
-                {
-
-                    "detail": (
-
-                        "This Dine Out is already full."
-
-                    ),
-
-                },
-
-                status=(
-
-                    status
-
-                    .HTTP_409_CONFLICT
-
-                ),
-
-            )
-
-
-
-        invitation_response, _ = (
-
-            DineOutResponse.objects
-
-            .update_or_create(
-
-                dine_out=dine_out,
-
-                guest=request.user,
-
-                defaults={
-
-                    "status": (
-
-                        DineOutResponse
-
-                        .Status
-
-                        .ACCEPTED
-
-                    ),
-
-                },
-
-            )
-
-        )
-
-
-
-        record_feature_experience(request.user, "dine_out")
-        return Response(
-
-            DineOutResponseSerializer(
-
-                invitation_response,
-
-                context={"request": request},
-
-            ).data,
-
-            status=status.HTTP_200_OK,
-
-        )
-
-
-
-
-
 
 
 class DineOutMemberListView(ListAPIView):
-
     serializer_class = DineOutMemberSerializer
-
     permission_classes = [IsAuthenticated]
 
-
-
     def get_queryset(self):
-
-        return (
-
-            User.objects
-
-            .filter(
-
-                is_active=True,
-
-                is_staff=False,
-
-                is_superuser=False,
-
-            )
-
-            .exclude(id=self.request.user.id)
-
-            .order_by("first_name", "username")
-
-        )
+        return eligible_members_for(self.request.user).order_by("first_name", "username")
 
 
+def notify_dineout_group_booking_confirmed(booking):
+    """Compatibility wrapper for the existing booking notification service."""
+    from invites.booking_notifications import notify_booking_confirmed
+
+    return notify_booking_confirmed(booking)

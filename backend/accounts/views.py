@@ -785,3 +785,118 @@ class VerificationStatusView(APIView):
         verified = profile.is_phone_verified
         notification = None if verified else {'show': True, 'type': 'phone_verification_required', 'severity': 'info', 'title': 'Verify your mobile number', 'message': 'Verify your phone through SMS to enable mobile OTP login.', 'primary_action_text': 'Verify phone', 'primary_action_url': '/settings/mobile', 'support_action_text': None, 'support_action_url': None}
         return Response({'verification_method': 'sms_otp', 'verification_status': 'phone_verified' if verified else 'phone_not_verified', 'is_verified': verified, 'phone_verified': verified, 'phone_number_masked': '******' + profile.phone_number[-4:] if profile.phone_number else '', 'phone_verified_at': profile.phone_verified_at, 'notification': notification})
+
+from django.apps import apps
+from django.db.models import Q
+from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+
+
+class PartnerRestaurantsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            Restaurant = apps.get_model("invites", "Restaurant")
+        except LookupError:
+            return Response(
+                {"detail": "Restaurant model not found."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        field_names = {
+            field.name for field in Restaurant._meta.get_fields()
+        }
+
+        restaurants = Restaurant.objects.all()
+
+        # Only show active restaurants.
+        if "is_active" in field_names:
+            restaurants = restaurants.filter(is_active=True)
+
+        # Include FoodKindl partners or restaurants owned by partner accounts.
+        partner_filter = Q()
+
+        if "is_foodkindl_partner" in field_names:
+            partner_filter |= Q(is_foodkindl_partner=True)
+
+        if "owner" in field_names:
+            partner_filter |= Q(owner__profile__account_type="partner")
+
+        if not partner_filter.children:
+            return Response(
+                {"results": [], "count": 0},
+                status=status.HTTP_200_OK
+            )
+
+        restaurants = restaurants.filter(partner_filter).distinct()
+
+        # Search by restaurant name, location or cuisine.
+        search = request.query_params.get("search", "").strip()
+
+        if search:
+            search_filter = Q()
+
+            for field in ("name", "address", "location", "city", "cuisine"):
+                if field in field_names:
+                    search_filter |= Q(**{f"{field}__icontains": search})
+
+            if search_filter.children:
+                restaurants = restaurants.filter(search_filter)
+
+        results = []
+
+        for restaurant in restaurants:
+            item = {
+                "restaurant_id": restaurant.pk,
+                "restaurant_name": getattr(restaurant, "name", ""),
+            }
+
+            # Include optional fields only when they exist.
+            for field_name in (
+                "description",
+                "address",
+                "location",
+                "city",
+                "cuisine",
+                "phone",
+                "phone_number",
+                "email",
+                "website",
+                "is_foodkindl_partner",
+                "accepts_foodkindl_booking",
+            ):
+                if field_name in field_names:
+                    value = getattr(restaurant, field_name, None)
+                    item[field_name] = value if value is not None else ""
+
+            # Include an available restaurant image.
+            for image_field in (
+                "image",
+                "cover_image",
+                "restaurant_image",
+                "logo",
+            ):
+                if image_field in field_names:
+                    image = getattr(restaurant, image_field, None)
+
+                    if image:
+                        try:
+                            item["image_url"] = request.build_absolute_uri(
+                                image.url
+                            )
+                            break
+                        except (ValueError, AttributeError):
+                            pass
+
+            results.append(item)
+
+        return Response(
+            {
+                "count": len(results),
+                "results": results,
+            },
+            status=status.HTTP_200_OK
+        )

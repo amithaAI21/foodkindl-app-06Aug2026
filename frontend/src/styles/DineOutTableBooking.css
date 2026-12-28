@@ -1,0 +1,314 @@
+/* Scoped to the table booking dialog only. */
+dialog.fk-table-dialog {
+  color-scheme: dark;
+  width: min(520px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  padding: 0;
+  margin: auto;
+  border: 1px solid #78503a;
+  border-radius: 22px;
+  background: #21130e;
+  color: #fff3e4;
+  box-shadow: 0 24px 85px rgba(0, 0, 0, .65);
+  overflow: auto;
+}
+dialog.fk-table-dialog::backdrop {
+  background: rgba(10, 5, 3, .72);
+  backdrop-filter: blur(5px);
+}
+.fk-table-dialog .fk-table-form {
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  margin: 0;
+}
+.fk-table-dialog .fk-table-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 0 15px;
+  margin: 0;
+  border-bottom: 1px solid #493326;
+}
+.fk-table-dialog .fk-table-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  background: #3b2518;
+  border: 1px solid #825437;
+  border-radius: 13px;
+  color: #ffad78;
+}
+.fk-table-dialog .fk-table-heading {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.fk-table-dialog .fk-table-partner {
+  color: #f4b181;
+  font-size: 11px;
+  font-weight: 700;
+}
+.fk-table-dialog .fk-table-heading h2 {
+  margin: 0;
+  font-size: clamp(20px, 4.5vw, 25px);
+  line-height: 1.15;
+  letter-spacing: -.4px;
+  color: #fff3e4;
+}
+.fk-table-dialog .fk-table-heading p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #dec4ad;
+  overflow-wrap: anywhere;
+}
+.fk-table-dialog .fk-table-close {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  background: #332219;
+  border: 1px solid #654632;
+  border-radius: 9px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: #f4ddc6;
+  cursor: pointer;
+}
+.fk-table-dialog .fk-table-invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: -8px;
+}
+.fk-table-dialog label {
+  display: block;
+  color: #f2d6bd;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 0;
+}
+.fk-table-dialog .fk-table-text-button {
+  padding: 5px 0;
+  background: none;
+  border: 0;
+  color: #ffb482;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.fk-table-dialog select,
+.fk-table-dialog textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  background: #160e0b;
+  color: #fff3e4;
+  border: 1px solid #694936;
+  border-radius: 11px;
+  padding: 12px 13px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.fk-table-dialog select {
+  min-height: 48px;
+}
+.fk-table-dialog select option {
+  background: #21130e;
+  color: #fff3e4;
+}
+.fk-table-dialog textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+.fk-table-dialog textarea::placeholder {
+  color: #ac9483;
+}
+.fk-table-dialog :is(button, select, textarea):focus-visible {
+  outline: 2px solid #ffb070;
+  outline-offset: 3px;
+}
+.fk-table-dialog .fk-table-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.fk-table-dialog .fk-table-field {
+  display: grid;
+  gap: 9px;
+  padding: 12px 10px;
+  min-width: 0;
+  border: 1px solid #5b3d2d;
+  border-radius: 11px;
+  background: #2c1b13;
+}
+.fk-table-dialog .fk-table-field span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #e5b795;
+  font-size: 12px;
+}
+.fk-table-dialog .fk-table-field span svg { flex: 0 0 auto; }
+.fk-table-dialog .fk-table-field strong {
+  font-size: 14px;
+  color: #fff1dd;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.fk-table-dialog .fk-table-notice,
+.fk-table-dialog .fk-table-error {
+  padding: 12px 13px;
+  margin: 0;
+  border: 1px solid #694936;
+  border-radius: 11px;
+  color: #efd2b9;
+  background: #2c1b13;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.fk-table-dialog .fk-table-notice strong {
+  color: #f8e8d4;
+}
+.fk-table-dialog .fk-table-notice p {
+  margin: 4px 0 0;
+}
+.fk-table-dialog .fk-table-notice.is-ready {
+  background: #1b2a1c;
+  border-color: #456547;
+  color: #bae0ae;
+}
+.fk-table-dialog .fk-table-error {
+  background: #412019;
+  border-color: #8c463b;
+  color: #ffc4bb;
+}
+.fk-table-dialog .fk-table-notes {
+  display: grid;
+  gap: 8px;
+}
+.fk-table-dialog .fk-table-notes label small {
+  color: #bc9e89;
+  font-weight: 400;
+}
+.fk-table-dialog .fk-table-muted {
+  color: #c6ac95;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+.fk-table-dialog .fk-table-actions {
+  display: grid;
+  gap: 9px;
+  padding: 0;
+  margin: 0;
+}
+.fk-table-dialog .fk-table-primary,
+.fk-table-dialog .fk-table-secondary {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  border-radius: 11px;
+  padding: 12px 16px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: center;
+}
+.fk-table-dialog .fk-table-primary {
+  background: linear-gradient(110deg, #ffb37c, #f47b4f);
+  color: #241209;
+  border: 1px solid #ffb37c;
+}
+.fk-table-dialog .fk-table-secondary {
+  background: #2c1c14;
+  color: #f7dcc1;
+  border: 1px solid #684934;
+}
+.fk-table-dialog button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+@media (max-width: 480px) {
+  dialog.fk-table-dialog { border-radius: 17px; }
+  .fk-table-dialog .fk-table-form { padding: 16px; gap: 14px; }
+  .fk-table-dialog .fk-table-summary { gap: 6px; }
+  .fk-table-dialog .fk-table-field { padding: 9px 7px; }
+  .fk-table-dialog .fk-table-field span { gap: 3px; font-size: 11px; }
+  .fk-table-dialog .fk-table-field strong { font-size: 12px; }
+}
+
+/* Confirm the actual group before submitting a booking. */
+.fk-table-dialog .fk-table-group {
+  display: grid;
+  gap: 11px;
+  background: #1c120e;
+  border: 1px solid #634633;
+  border-radius: 12px;
+  padding: 14px;
+}
+.fk-table-dialog .fk-table-group h3 {
+  color: #fff0dd;
+  font-size: 16px;
+  line-height: 1.3;
+  margin: 0;
+}
+.fk-table-dialog .fk-table-group dl {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+}
+.fk-table-dialog .fk-table-group dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.fk-table-dialog .fk-table-group dt {
+  color: #e2c5ad;
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.fk-table-dialog .fk-table-group dd {
+  margin: 0;
+  font-size: 14px;
+  color: #fff3e4;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fk-table-dialog .fk-table-group .fk-table-group-total {
+  border-top: 1px solid #533729;
+  padding-top: 11px;
+  margin-top: 2px;
+}
+.fk-table-dialog .fk-table-group-total dt,
+.fk-table-dialog .fk-table-group-total dd {
+  color: #ffd0a8;
+  font-size: 15px;
+  font-weight: 700;
+}
+.fk-table-dialog .fk-table-group p {
+  margin: 0;
+  color: #c6ac95;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.fk-table-dialog .fk-table-group p.fk-table-group-warning {
+  color: #ffd0a8;
+}

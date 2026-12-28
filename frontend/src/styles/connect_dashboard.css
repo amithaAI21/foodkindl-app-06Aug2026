@@ -163,3 +163,230 @@
 @media(max-width:1160px){.fkd-layout{grid-template-columns:160px minmax(0,1fr) 260px;gap:15px;padding:18px;}.fkd-feature-card{grid-template-columns:1fr 1fr;}.fkd-feature-content{padding:19px 15px;}.fkd-panel{padding:14px;}}
 @media(max-width:960px){.fkd-layout{grid-template-columns:165px minmax(0,1fr);}.fkd-right{grid-column:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}.fkd-sidebar{grid-row:1/span 2;}.fkd-feature-card{grid-template-columns:1.05fr 1fr;}}
 @media(max-width:650px){.fkd-layout{display:flex;flex-direction:column;padding:12px 12px 28px;gap:15px;}.fkd-sidebar{position:static;min-height:auto;padding:4px;background:none;border:none;width:100%;}.fkd-nav-link{font-size:10px;gap:6px;padding:9px 10px;}.fkd-nav-active{box-shadow:inset 0 -2px #ff9b63;}.fkd-top{gap:9px;align-items:flex-start;}.fkd-top h1{font-size:26px;}.fkd-top-connect{font-size:11px;padding:9px 8px;gap:5px;margin-top:14px;}.fkd-top-connect svg:last-child{display:none;}.fkd-feature-card{grid-template-columns:1fr;}.fkd-feature-card>img{height:178px;min-height:0;object-position:center;}.fkd-feature-content{padding:18px;gap:9px;}.fkd-feature-content h2{font-size:32px;}.fkd-feature-actions{flex-direction:row;flex-wrap:wrap;align-items:center;}.fkd-main{gap:16px;}.fkd-right{display:flex;}.fkd-sidebar-foot{display:none;}}
+
+
+.fkd-partner-restaurants {
+  margin-top: 30px;
+  padding: 24px;
+  background: #fff;
+  border-radius: 18px;
+}
+
+.fkd-partner-header h2 {
+  margin: 0 0 8px;
+  color: #292019;
+  font-size: 22px;
+}
+
+.fkd-partner-header p {
+  color: #777;
+  margin: 0 0 20px;
+}
+
+.fkd-restaurant-search {
+  margin-bottom: 22px;
+}
+
+.fkd-restaurant-search input {
+  width: 100%;
+  padding: 13px 16px;
+  border: 1px solid #e5ddd5;
+  border-radius: 10px;
+  font-size: 14px;
+  outline: none;
+}
+
+.fkd-restaurant-search input:focus {
+  border-color: #c66b32;
+}
+
+.fkd-restaurant-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.fkd-restaurant-card {
+  overflow: hidden;
+  border: 1px solid #eee6df;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.fkd-restaurant-image {
+  height: 165px;
+  background: #f5eee8;
+}
+
+.fkd-restaurant-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fkd-restaurant-placeholder {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 45px;
+}
+
+.fkd-restaurant-card-content {
+  padding: 16px;
+}
+
+.fkd-restaurant-card-content h3 {
+  margin: 0 0 8px;
+  color: #30251e;
+  font-size: 17px;
+}
+
+.fkd-restaurant-cuisine,
+.fkd-restaurant-location {
+  color: #777;
+  font-size: 13px;
+  margin: 7px 0;
+}
+
+.fkd-restaurant-offer {
+  margin: 14px 0;
+  padding: 9px;
+  border-radius: 8px;
+  background: #fff4e9;
+  color: #a65322;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fkd-restaurant-card-content button {
+  width: 100%;
+  padding: 11px;
+  border: none;
+  border-radius: 9px;
+  background: #a9572a;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.fkd-no-restaurants {
+  padding: 30px;
+  text-align: center;
+  color: #777;
+}
+
+.fkd-restaurant-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.fkd-restaurant-modal {
+  position: relative;
+  width: 100%;
+  max-width: 650px;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 28px;
+  border-radius: 18px;
+  background: white;
+}
+
+.fkd-restaurant-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  border: none;
+  background: none;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.fkd-restaurant-modal h2 {
+  color: #30251e;
+  margin-right: 25px;
+}
+
+.fkd-restaurant-modal-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.fkd-restaurant-modal-sections > div {
+  padding: 16px;
+  background: #faf6f2;
+  border-radius: 12px;
+}
+
+.fkd-restaurant-modal-sections h3 {
+  margin-top: 0;
+  color: #a9572a;
+}
+
+.fkd-restaurant-modal-sections p {
+  color: #777;
+  font-size: 13px;
+}
+
+.fkd-restaurant-modal-actions button {
+  margin-top: 16px;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 9px;
+  background: #a9572a;
+  color: white;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .fkd-restaurant-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .fkd-restaurant-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fkd-restaurant-modal-sections {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+.fkd-top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fkd-top-actions .fkd-find-people-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .fkd-top-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .fkd-top-actions .fkd-find-people-btn {
+    font-size: 12px;
+  }
+}
