@@ -203,16 +203,14 @@ NETLIFY_BLOB_UPLOAD_SECRET = os.environ.get(
 # NETLIFY RESTAURANT IMAGE UPLOAD
 # =========================================================
 
-if DEBUG:
-    NETLIFY_BLOB_UPLOAD_URL = (
-        "http://localhost:8888/"
-        ".netlify/functions/upload-restaurant-image"
+NETLIFY_BLOB_UPLOAD_URL = os.environ.get(
+    "NETLIFY_BLOB_UPLOAD_URL",
+    (
+        "http://localhost:8888/.netlify/functions/upload-restaurant-image"
+        if DEBUG
+        else "https://myfoodkindlapp.netlify.app/.netlify/functions/upload-restaurant-image"
     )
-else:
-    NETLIFY_BLOB_UPLOAD_URL = os.environ.get(
-        "NETLIFY_BLOB_UPLOAD_URL",
-        "https://foodkindl.com/.netlify/functions/upload-restaurant-image"
-    ).strip()
+).strip()
     
 NETLIFY_BLOB_UPLOAD_TIMEOUT = int(
 
