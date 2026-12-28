@@ -208,7 +208,7 @@ NETLIFY_BLOB_UPLOAD_URL = os.environ.get(
     (
         "http://localhost:8888/.netlify/functions/upload-restaurant-image"
         if DEBUG
-        else "https://myfoodkindlapp.netlify.app/.netlify/functions/upload-restaurant-image"
+        else "https://foodkindl.com/.netlify/functions/upload-restaurant-image"
     )
 ).strip()
     
