@@ -24,6 +24,17 @@ from .email_verification import (
     send_verification_email,
 )
 
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import AccountDeletionRequest
+
 logger = logging.getLogger(__name__)
 
 
@@ -468,14 +479,138 @@ class ResendVerificationEmailView(APIView):
         })
         
                 
+
 class EmailLoginView(APIView):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        serializer = EmailLoginSerializer(data=request.data, context={'request': request})
+        email = str(request.data.get("email", "")).strip().lower()
+        password = request.data.get("password", "")
+
+        # Keep incorrect credentials indistinguishable.
+        if not email or not password:
+            return Response(
+                {"detail": "Invalid email or password."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        user = User.objects.filter(email__iexact=email).first()
+
+        if not user or not user.check_password(password):
+            return Response(
+                {"detail": "Invalid email or password."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        # Do not automatically reactivate a deactivated account.
+        if not user.is_active:
+            return Response(
+                {
+                    "code": "account_deactivated",
+                    "detail": (
+                        "Your FoodKindl account is deactivated. "
+                        "Would you like to reactivate it?"
+                    ),
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # Preserve your existing serializer's login checks,
+        # email verification rules and JWT generation.
+        serializer = EmailLoginSerializer(
+            data=request.data,
+            context={"request": request},
+        )
         serializer.is_valid(raise_exception=True)
-        return Response(serializer.validated_data, status=status.HTTP_200_OK)
+
+        return Response(
+            serializer.validated_data,
+            status=status.HTTP_200_OK,
+        )
+
+
+
+class ReactivateAccountView(APIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip().lower()
+        password = request.data.get("password", "")
+
+        if not email or not password:
+            return Response(
+                {"detail": "Email and password are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            with transaction.atomic():
+                user = User.objects.select_for_update().get(
+                    email__iexact=email
+                )
+
+                # Verify the user's password.
+                if not user.check_password(password):
+                    return Response(
+                        {"detail": "Invalid email or password."},
+                        status=status.HTTP_401_UNAUTHORIZED,
+                    )
+
+                # Do not reactivate privileged accounts through this endpoint.
+                if user.is_staff or user.is_superuser:
+                    return Response(
+                        {"detail": "Please contact FoodKindl support."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                if user.is_active:
+                    return Response(
+                        {
+                            "code": "account_already_active",
+                            "detail": "Your account is already active. Please log in."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                # Reactivate account.
+                user.is_active = True
+                user.save(update_fields=["is_active"])
+
+                Profile.objects.get_or_create(user=user)
+
+                # Generate login tokens.
+                refresh = RefreshToken.for_user(user)
+
+                return Response(
+                    {
+                        "success": True,
+                        "message": "Your FoodKindl account has been reactivated.",
+                        "access": str(refresh.access_token),
+                        "refresh": str(refresh),
+                        "user": UserSerializer(
+                            user,
+                            context={"request": request},
+                        ).data,
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
+        except User.DoesNotExist:
+            return Response(
+                {"detail": "Invalid email or password."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        except User.MultipleObjectsReturned:
+            return Response(
+                {"detail": "Unable to identify your account. Please contact support."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+
+
 
 class MeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -484,6 +619,8 @@ class MeView(APIView):
         Profile.objects.get_or_create(user=request.user)
         serializer = UserSerializer(request.user, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
+    
+    
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -899,4 +1036,156 @@ class PartnerRestaurantsView(APIView):
                 "results": results,
             },
             status=status.HTTP_200_OK
+        )
+        
+class DeactivateAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+
+        if not user.is_active:
+            return Response(
+                {"message": "Your account is already deactivated."},
+                status=200,
+            )
+
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+
+        return Response(
+            {
+                "message": (
+                    "Your account has been deactivated. "
+                    "Contact FoodKindl support to reactivate it."
+                )
+            },
+            status=200,
+        )
+
+
+class RequestAccountDeletionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        now = timezone.now()
+
+        with transaction.atomic():
+            deletion_request, created = (
+                AccountDeletionRequest.objects.select_for_update()
+                .get_or_create(
+                    user=user,
+                    defaults={
+                        "status": "pending",
+                        "scheduled_deletion_at": now + timedelta(minutes=30),
+                    },
+                )
+            )
+
+            if not created:
+                if deletion_request.status == "pending":
+                    if deletion_request.scheduled_deletion_at > now:
+                        return Response(
+                            {
+                                "message": "A deletion request is already pending.",
+                                "scheduled_deletion_at": (
+                                    deletion_request.scheduled_deletion_at
+                                ),
+                            },
+                            status=200,
+                        )
+
+                    return Response(
+                        {
+                            "error": (
+                                "The deletion deadline has passed. "
+                                "Your account is awaiting deletion."
+                            )
+                        },
+                        status=400,
+                    )
+
+                # Allow a new request if the previous one was cancelled.
+                deletion_request.status = "pending"
+                deletion_request.requested_at = now
+                deletion_request.scheduled_deletion_at = (
+                    now + timedelta(minutes=30)
+                )
+                deletion_request.cancelled_at = None
+                deletion_request.completed_at = None
+
+                deletion_request.save(
+                    update_fields=[
+                        "status",
+                        "requested_at",
+                        "scheduled_deletion_at",
+                        "cancelled_at",
+                        "completed_at",
+                    ]
+                )
+
+        return Response(
+            {
+                "message": (
+                    "Your account deletion request has been submitted. "
+                    "You have 30 minutes to cancel it."
+                ),
+                "status": "pending",
+                "scheduled_deletion_at": (
+                    deletion_request.scheduled_deletion_at
+                ),
+            },
+            status=201,
+        )
+
+
+class CancelAccountDeletionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        now = timezone.now()
+
+        with transaction.atomic():
+            try:
+                deletion_request = (
+                    AccountDeletionRequest.objects
+                    .select_for_update()
+                    .get(user=request.user)
+                )
+            except AccountDeletionRequest.DoesNotExist:
+                return Response(
+                    {"error": "No deletion request was found."},
+                    status=404,
+                )
+
+            if deletion_request.status != "pending":
+                return Response(
+                    {"error": "There is no pending deletion request."},
+                    status=400,
+                )
+
+            if now >= deletion_request.scheduled_deletion_at:
+                return Response(
+                    {
+                        "error": (
+                            "The cancellation period has expired. "
+                            "Please contact FoodKindl support."
+                        )
+                    },
+                    status=400,
+                )
+
+            deletion_request.status = "cancelled"
+            deletion_request.cancelled_at = now
+            deletion_request.save(
+                update_fields=["status", "cancelled_at"]
+            )
+
+        return Response(
+            {
+                "message": "Your account deletion request has been cancelled.",
+                "status": "cancelled",
+            },
+            status=200,
         )

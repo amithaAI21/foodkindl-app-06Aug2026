@@ -109,6 +109,13 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         serializer.save()
+        
+    def perform_destroy(self, instance):
+        if instance.author_id != self.request.user.id:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You can only delete your own posts.")
+
+        instance.delete()
 
     @action(
         detail=False,

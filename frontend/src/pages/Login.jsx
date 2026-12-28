@@ -6,6 +6,7 @@ import {
   EyeOff,
   ShieldCheck,
   Sparkles,
+  UserRoundCheck,
 } from "lucide-react";
 
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ import {
 } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
+import api from "../api";
 
 import "../styles/login.css";
 
@@ -39,10 +41,7 @@ function errorMessage(err, fallback) {
       return data[key];
     }
 
-    if (
-      Array.isArray(data?.[key]) &&
-      data[key].length
-    ) {
+    if (Array.isArray(data?.[key]) && data[key].length) {
       return String(data[key][0]);
     }
   }
@@ -57,15 +56,17 @@ function errorMessage(err, fallback) {
 }
 
 /* =========================================================
-   DETERMINE DASHBOARD FROM DJANGO ACCOUNT TYPE
+   ALLOWED EXPERIENCE ROUTES
 ========================================================= */
 
-// Only these member experiences may be selected before login.
-// Do not trust arbitrary redirect URLs from navigation state.
 const ALLOWED_EXPERIENCE_ROUTES = new Set([
   "/cook-together",
   "/dine-out",
 ]);
+
+/* =========================================================
+   DETERMINE DASHBOARD
+========================================================= */
 
 function getLoginDestination(user, requestedDestination) {
   const accountType =
@@ -97,13 +98,11 @@ export default function Login() {
   const {
     login,
     reloadUser,
-    isAuthenticated,
   } = useAuth();
 
   const navigate = useNavigate();
   const location = useLocation();
 
-  // LandingPage passes the selected experience in router state.
   const requestedDestination = location.state?.from;
 
   const [form, setForm] = useState({
@@ -112,20 +111,16 @@ export default function Login() {
   });
 
   const [error, setError] = useState("");
-
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
 
-  const [showPassword, setShowPassword] =
-    useState(false);
-
-  const [rememberMe, setRememberMe] =
-    useState(false);
-
-  const [authenticated, setAuthenticated] =
+  // NEW: Deactivated account state
+  const [accountDeactivated, setAccountDeactivated] =
     useState(false);
 
   const email = form.email.trim().toLowerCase();
-
 
   /* =======================================================
      REMEMBER EMAIL
@@ -157,10 +152,13 @@ export default function Login() {
     }));
 
     setError("");
+
+    // Hide reactivation prompt if credentials are changed.
+    setAccountDeactivated(false);
   }
 
   /* =======================================================
-     SAVE REMEMBER-ME PREFERENCE
+     SAVE REMEMBER EMAIL
   ======================================================= */
 
   function saveRememberedEmail() {
@@ -177,14 +175,12 @@ export default function Login() {
   }
 
   /* =======================================================
-     REDIRECT BASED ON ACCOUNT TYPE
+     FINISH LOGIN
   ======================================================= */
 
   async function finishLogin(loggedInUser = null) {
-    // Prefer the authenticated user returned by login().
     let currentUser = loggedInUser;
 
-    // Retrieve the latest Django profile when needed.
     if (
       !currentUser?.profile?.account_type &&
       !currentUser?.account_type
@@ -198,8 +194,10 @@ export default function Login() {
       );
     }
 
-    const destination =
-      getLoginDestination(currentUser, requestedDestination);
+    const destination = getLoginDestination(
+      currentUser,
+      requestedDestination
+    );
 
     saveRememberedEmail();
 
@@ -209,25 +207,98 @@ export default function Login() {
   }
 
   /* =======================================================
-     SUBMIT LOGIN
+     REACTIVATE ACCOUNT
   ======================================================= */
 
-  async function submit(event) {
-    event.preventDefault();
+  async function reactivateAccount() {
+    if (submitting) return;
 
-    if (submitting) {
+    if (!email || !form.password) {
+      setError("Please enter your email and password.");
       return;
     }
 
     setSubmitting(true);
     setError("");
 
+    try {
+      const response = await api.post(
+        "/auth/reactivate/",
+        {
+          email,
+          password: form.password,
+        }
+      );
+
+      // Save tokens using FoodKindl's existing access key.
+      localStorage.setItem(
+        "foodkindl_access",
+        response.data.access
+      );
+
+      localStorage.setItem(
+        "foodkindl_refresh",
+        response.data.refresh
+      );
+
+      setAuthenticated(true);
+      setAccountDeactivated(false);
+
+      // Load the newly reactivated user's profile.
+      let currentUser = response.data.user;
+
+      if (
+        !currentUser?.profile?.account_type &&
+        !currentUser?.account_type
+      ) {
+        currentUser = await reloadUser();
+      }
+
+      if (!currentUser) {
+        throw new Error(
+          "Account reactivated, but profile information could not be loaded. Please try logging in again."
+        );
+      }
+
+      // Redirect to member or partner dashboard.
+      await finishLogin(currentUser);
+
+    } catch (err) {
+      console.error(
+        "FoodKindl account reactivation error:",
+        err?.response?.data || err
+      );
+
+      setError(
+        errorMessage(
+          err,
+          "Unable to reactivate your account. Please try again."
+        )
+      );
+
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  /* =======================================================
+     SUBMIT LOGIN
+  ======================================================= */
+
+  async function submit(event) {
+    event.preventDefault();
+
+    if (submitting) return;
+
+    setSubmitting(true);
+    setError("");
+    setAccountDeactivated(false);
+
     let loggedIn = authenticated;
 
     try {
       let currentUser = null;
 
-      // First login attempt
       if (!loggedIn) {
         if (!email || !form.password) {
           throw new Error(
@@ -252,7 +323,6 @@ export default function Login() {
         setAuthenticated(true);
       }
 
-      // Redirect member or partner.
       await finishLogin(currentUser);
 
     } catch (err) {
@@ -262,7 +332,18 @@ export default function Login() {
         message: err?.message,
       });
 
+      // Detect deactivated account response.
       if (
+        err?.response?.data?.code === "account_deactivated"
+      ) {
+        setAccountDeactivated(true);
+        setAuthenticated(false);
+
+        setError(
+          "Your FoodKindl account is deactivated. You can reactivate it below."
+        );
+
+      } else if (
         loggedIn &&
         (
           err?.response?.status === 401 ||
@@ -274,6 +355,7 @@ export default function Login() {
         setError(
           "Your session was rejected. Please log in again."
         );
+
       } else {
         setError(
           errorMessage(
@@ -284,6 +366,7 @@ export default function Login() {
           )
         );
       }
+
     } finally {
       setSubmitting(false);
     }
@@ -295,8 +378,6 @@ export default function Login() {
 
   return (
     <main className="foodkindl-login-page">
-
-      {/* BACKGROUND */}
 
       <div className="login-background-glow login-background-glow-one" />
       <div className="login-background-glow login-background-glow-two" />
@@ -372,14 +453,9 @@ export default function Login() {
                   required
                   autoComplete="email"
                   value={form.email}
-                  disabled={
-                    submitting || authenticated
-                  }
+                  disabled={submitting || authenticated}
                   onChange={(event) =>
-                    updateField(
-                      "email",
-                      event.target.value
-                    )
+                    updateField("email", event.target.value)
                   }
                   placeholder="you@example.com"
                 />
@@ -391,22 +467,13 @@ export default function Login() {
                 <div className="login-password-field">
 
                   <input
-                    type={
-                      showPassword
-                        ? "text"
-                        : "password"
-                    }
+                    type={showPassword ? "text" : "password"}
                     required={!authenticated}
-                    disabled={
-                      submitting || authenticated
-                    }
+                    disabled={submitting || authenticated}
                     autoComplete="current-password"
                     value={form.password}
                     onChange={(event) =>
-                      updateField(
-                        "password",
-                        event.target.value
-                      )
+                      updateField("password", event.target.value)
                     }
                     placeholder="Enter your password"
                   />
@@ -415,9 +482,7 @@ export default function Login() {
                     type="button"
                     className="login-password-toggle"
                     onClick={() =>
-                      setShowPassword((current) =>
-                        !current
-                      )
+                      setShowPassword((current) => !current)
                     }
                     aria-label={
                       showPassword
@@ -447,9 +512,7 @@ export default function Login() {
                     checked={rememberMe}
                     disabled={submitting}
                     onChange={(event) =>
-                      setRememberMe(
-                        event.target.checked
-                      )
+                      setRememberMe(event.target.checked)
                     }
                   />
 
@@ -473,6 +536,37 @@ export default function Login() {
                   role="alert"
                 >
                   {error}
+                </div>
+              )}
+
+              {/* REACTIVATE ACCOUNT */}
+
+              {accountDeactivated && (
+                <div className="reactivate-section">
+
+                  <div className="reactivate-icon">
+                    <UserRoundCheck size={25} />
+                  </div>
+
+                  <h3>Reactivate your account</h3>
+
+                  <p>
+                    Your FoodKindl account is currently
+                    deactivated. Would you like to restore
+                    your account and continue using FoodKindl?
+                  </p>
+
+                  <button
+                    type="button"
+                    className="reactivate-button"
+                    onClick={reactivateAccount}
+                    disabled={submitting}
+                  >
+                    {submitting
+                      ? "Reactivating..."
+                      : "Reactivate Account"}
+                  </button>
+
                 </div>
               )}
 

@@ -589,3 +589,44 @@ class RestaurantPartner(Profile):
         proxy = True
         verbose_name = "Restaurant Partner"
         verbose_name_plural = "Restaurant Partners"
+        
+class AccountDeletionRequest(models.Model):
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("cancelled", "Cancelled"),
+        ("completed", "Completed"),
+    ]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="account_deletion_request",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending",
+        db_index=True,
+    )
+
+    requested_at = models.DateTimeField(auto_now_add=True)
+
+    scheduled_deletion_at = models.DateTimeField()
+
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-requested_at"]
+
+    def __str__(self):
+        return f"{self.user} - {self.status}"

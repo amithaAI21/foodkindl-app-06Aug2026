@@ -20,6 +20,7 @@ import {
   Sparkles,
   Users,
   Video,
+   Trash2,
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
@@ -863,6 +864,66 @@ export default function Community({
 
     setLoading(false);
   }
+
+  /* ============================================================
+   DELETE OWN POST
+============================================================ */
+
+async function deletePost(postId) {
+  if (!user?.id) {
+    setError("Please sign in to delete your post.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this post? This action cannot be undone."
+  );
+
+  if (!confirmed) return;
+
+  setError("");
+  setSuccess("");
+
+  try {
+    // Delete the post from Django.
+    await api.delete(`/posts/${postId}/`);
+
+    // Remove the deleted post from the normal feed.
+    setPosts((previous) =>
+      previous.filter(
+        (post) => String(post.id) !== String(postId)
+      )
+    );
+
+    // Remove it from My Posts.
+    setMyPosts((previous) =>
+      previous.filter(
+        (post) => String(post.id) !== String(postId)
+      )
+    );
+
+    // Remove reposts that refer to this original post.
+    setReposts((previous) =>
+      previous.filter(
+        (repost) =>
+          String(repost.original_post?.id) !== String(postId)
+      )
+    );
+
+    setSuccess("Your post has been deleted successfully.");
+
+  } catch (requestError) {
+    console.error(
+      "Delete post error:",
+      requestError.response?.data || requestError
+    );
+
+    setError(
+      requestError.response?.data?.detail ||
+      "Unable to delete your post. Please try again."
+    );
+  }
+}
 
 
   useEffect(() => {
@@ -1892,27 +1953,43 @@ useEffect(() => {
     return (
       <article className="fk-feed-card" key={item.key}
         aria-label={dishName + " from " + restaurantName}>
-        <header className="fk-post-author-row">
-          <div className="fk-post-author">
-            <div className="fk-avatar-shell">
-              {logo ? (
-                <img src={logo} alt={restaurantName} className="fk-avatar" loading="lazy" />
-              ) : (
-                <div className="fk-avatar fk-avatar-fallback">
-                  {restaurantName.charAt(0).toUpperCase()}
-                </div>
-              )}
-            </div>
-            <div className="fk-author-copy">
-              <strong>{restaurantName}</strong>
-              <div className="fk-post-meta">
-                <span>FoodKindl Partner</span>
-                <i>•</i>
-                <span>Menu</span>
-              </div>
-            </div>
-          </div>
-        </header>
+
+
+        
+{/* PARTNER RESTAURANT HEADER */}
+<header className="fk-post-author-row">
+  <div className="fk-post-author">
+
+    <div className="fk-avatar-shell">
+      {logo ? (
+        <img
+          src={logo}
+          alt={restaurantName}
+          className="fk-avatar"
+        />
+      ) : (
+        <div className="fk-avatar fk-avatar-fallback">
+          <ChefHat size={20} />
+        </div>
+      )}
+    </div>
+
+    <div className="fk-author-copy">
+      <strong>{restaurantName}</strong>
+
+      <div className="fk-post-meta">
+        <span>FoodKindl Partner Restaurant</span>
+      </div>
+    </div>
+
+  </div>
+
+  <span className="fk-partner-badge">
+    <ShieldCheck size={14} />
+    Partner
+  </span>
+</header>
+
 
         {location && (
           <div className="fk-post-location">
@@ -2058,47 +2135,73 @@ function renderFeedCard(item) {
       )}
 
       {/* AUTHOR */}
-      <header className="fk-post-author-row">
-        <div className="fk-post-author">
-          <div className="fk-avatar-shell">
-            {authorImage ? (
-              <img
-                src={authorImage}
-                alt={authorName}
-                className="fk-avatar"
-              />
-            ) : (
-              <div className="fk-avatar fk-avatar-fallback">
-                {getAuthorInitial(post.author)}
-              </div>
-            )}
-          </div>
+<header className="fk-post-author-row">
 
-          <div className="fk-author-copy">
-            <strong>{authorName}</strong>
+  <div className="fk-post-author">
 
-            <div className="fk-post-meta">
-              <span>{formatRelativeTime(post.created_at)}</span>
-              <i>•</i>
-              <span>{getPostTypeLabel(post.post_type)}</span>
-            </div>
-          </div>
+    <div className="fk-avatar-shell">
+      {authorImage ? (
+        <img
+          src={authorImage}
+          alt={authorName}
+          className="fk-avatar"
+        />
+      ) : (
+        <div className="fk-avatar fk-avatar-fallback">
+          {getAuthorInitial(post.author)}
         </div>
+      )}
+    </div>
 
-        {String(post.author?.id) !== String(user?.id) && (
-          <button
-            type="button"
-            className="fk-message-button"
-            onClick={(event) => {
-              stopCardClick(event);
-              openDirectMessage(event, post.author);
-            }}
-          >
-            <MessageCircle size={17} />
-            <span>Message</span>
-          </button>
-        )}
-      </header>
+    <div className="fk-author-copy">
+      <strong>{authorName}</strong>
+
+      <div className="fk-post-meta">
+        <span>{formatRelativeTime(post.created_at)}</span>
+        <i>•</i>
+        <span>{getPostTypeLabel(post.post_type)}</span>
+      </div>
+    </div>
+
+  </div>
+
+  {/* DELETE BUTTON - ONLY FOR THE ORIGINAL AUTHOR */}
+  {!isRepost &&
+    String(post.author?.id) === String(user?.id) && (
+
+      <button
+        type="button"
+        className="fk-delete-post-button"
+        title="Delete your post"
+        onClick={(event) => {
+          stopCardClick(event);
+          deletePost(post.id);
+        }}
+      >
+        <Trash2 size={17} />
+        <span>Delete</span>
+      </button>
+
+    )}
+
+  {/* MESSAGE BUTTON - OTHER MEMBERS ONLY */}
+  {String(post.author?.id) !== String(user?.id) && (
+
+    <button
+      type="button"
+      className="fk-message-button"
+      onClick={(event) => {
+        stopCardClick(event);
+        openDirectMessage(event, post.author);
+      }}
+    >
+      <MessageCircle size={17} />
+      <span>Message</span>
+    </button>
+
+  )}
+
+</header>
 
       {/* LOCATION */}
       {post.location_name && (

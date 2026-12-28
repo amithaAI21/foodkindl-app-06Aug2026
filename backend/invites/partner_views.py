@@ -545,6 +545,38 @@ class PartnerRestaurantDetailView(
         return Response(
             output.data
         )
+        
+        # --------------------------------------------------------
+    # DELETE / DEACTIVATE RESTAURANT
+    # --------------------------------------------------------
+
+    def delete(self, request, restaurant_id):
+
+        if not ensure_partner(request.user):
+            return partner_required_response()
+
+        restaurant = get_owned_restaurant(
+            request.user,
+            restaurant_id,
+        )
+
+        if not restaurant.is_active:
+            return Response(
+                {"detail": "Restaurant is already deactivated."},
+                status=status.HTTP_200_OK,
+            )
+
+        restaurant.is_active = False
+        restaurant.save(update_fields=["is_active", "updated_at"])
+
+        return Response(
+            {
+                "detail": "Restaurant deactivated successfully.",
+                "restaurant_id": restaurant.id,
+                "is_active": False,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 # ============================================================
@@ -1038,6 +1070,34 @@ class PartnerRestaurantPhotoDeleteView(
     ]
 
 
+        # --------------------------------------------------------
+    # UPDATE GALLERY PHOTO DETAILS
+    # --------------------------------------------------------
+
+    def patch(self, request, restaurant_id, image_id):
+
+        if not ensure_partner(request.user):
+            return partner_required_response()
+
+        image = get_object_or_404(
+            RestaurantImage,
+            id=image_id,
+            restaurant_id=restaurant_id,
+            restaurant__owner=request.user,
+            is_active=True,
+        )
+
+        serializer = PartnerRestaurantImageSerializer(
+            image,
+            data=request.data,
+            partial=True,
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    
     def delete(
         self,
         request,
@@ -1082,14 +1142,7 @@ class PartnerRestaurantPhotoDeleteView(
 # MENU LIST + CREATE
 # ============================================================
 
-class PartnerMenuListCreateView(
-    APIView
-):
-
-    permission_classes = [
-        permissions.IsAuthenticated,
-    ]
-
+class PartnerMenuListCreateView(APIView):
 
     parser_classes = [
         JSONParser,
@@ -1097,41 +1150,29 @@ class PartnerMenuListCreateView(
         FormParser,
     ]
 
+    # Public GET; authenticated access for other methods
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [permissions.AllowAny()]
+
+        return [permissions.IsAuthenticated()]
 
     # --------------------------------------------------------
-    # GET MENU
+    # GET MENU - PUBLIC ACCESS
     # --------------------------------------------------------
 
-    def get(
-        self,
-        request,
-        restaurant_id,
-    ):
+    def get(self, request, restaurant_id):
 
-        if not ensure_partner(
-            request.user
-        ):
-
-            return (
-                partner_required_response()
-            )
-
-
-        restaurant = (
-            get_owned_restaurant(
-                request.user,
-                restaurant_id,
-            )
-        )
-
-
+        restaurant = get_object_or_404(
+            Restaurant.objects.filter(
+                is_active=True,
+                is_foodkindl_partner=True,
+            ),
+            id=restaurant_id,
+)
         items = (
-
-            restaurant
-            .menu_items
-
-            .all()
-
+            restaurant.menu_items
+            .filter(is_available=True)
             .order_by(
                 "sort_order",
                 "category",
@@ -1139,203 +1180,79 @@ class PartnerMenuListCreateView(
             )
         )
 
-
-        serializer = (
-            PartnerMenuItemSerializer(
-                items,
-                many=True,
-            )
+        serializer = PartnerMenuItemSerializer(
+            items,
+            many=True,
         )
 
-
-        return Response(
-            serializer.data
-        )
-
+        return Response(serializer.data)
 
     # --------------------------------------------------------
-    # CREATE MENU ITEM
+    # CREATE MENU ITEM - PARTNER ONLY
     # --------------------------------------------------------
 
-    def post(
-        self,
-        request,
-        restaurant_id,
-    ):
+    def post(self, request, restaurant_id):
 
-        if not ensure_partner(
-            request.user
-        ):
+        if not ensure_partner(request.user):
+            return partner_required_response()
 
-            return (
-                partner_required_response()
-            )
-
-
-        restaurant = (
-            get_owned_restaurant(
-                request.user,
-                restaurant_id,
-            )
+        restaurant = get_owned_restaurant(
+            request.user,
+            restaurant_id,
         )
 
-
-        name = (
-            str(
-                request.data.get(
-                    "name",
-                    "",
-                )
-            )
-            .strip()
-        )
-
+        name = str(
+            request.data.get("name", "")
+        ).strip()
 
         if not name:
-
             return Response(
-                {
-                    "name": [
-                        "Dish name is required."
-                    ]
-                },
-                status=
-                    status.HTTP_400_BAD_REQUEST,
+                {"name": ["Dish name is required."]},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
+        raw_price = request.data.get("price")
 
-        raw_price = (
-            request.data.get(
-                "price"
-            )
-        )
-
-
-        if raw_price in (
-            "",
-            None,
-        ):
-
+        if raw_price in ("", None):
             return Response(
-                {
-                    "price": [
-                        "Price is required."
-                    ]
-                },
-                status=
-                    status.HTTP_400_BAD_REQUEST,
+                {"price": ["Price is required."]},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-
 
         try:
-
-            price = Decimal(
-                str(
-                    raw_price
-                )
-            )
-
-
+            price = Decimal(str(raw_price))
         except (
             InvalidOperation,
             ValueError,
             TypeError,
         ):
-
             return Response(
-                {
-                    "price": [
-                        "Enter a valid price."
-                    ]
-                },
-                status=
-                    status.HTTP_400_BAD_REQUEST,
+                {"price": ["Enter a valid price."]},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-
 
         data = {
-            "name":
-                name,
-
-            "description":
-                request.data.get(
-                    "description",
-                    "",
-                ),
-
-            "category":
-                request.data.get(
-                    "category",
-                    "main_course",
-                ),
-
-            "food_type":
-                request.data.get(
-                    "food_type",
-                    "vegetarian",
-                ),
-
-            "price":
-                str(
-                    price
-                ),
-
-            "is_popular":
-                request.data.get(
-                    "is_popular",
-                    False,
-                ),
-
-            "is_available":
-                request.data.get(
-                    "is_available",
-                    True,
-                ),
-
-            "sort_order":
-                request.data.get(
-                    "sort_order",
-                    0,
-                )
-                or
-                0,
+            "name": name,
+            "description": request.data.get("description", ""),
+            "category": request.data.get("category", "main_course"),
+            "food_type": request.data.get("food_type", "vegetarian"),
+            "price": str(price),
+            "is_popular": request.data.get("is_popular", False),
+            "is_available": request.data.get("is_available", True),
+            "sort_order": request.data.get("sort_order", 0) or 0,
         }
 
+        serializer = PartnerMenuItemSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
 
-        serializer = (
-            PartnerMenuItemSerializer(
-                data=data
-            )
-        )
+        item = serializer.save(restaurant=restaurant)
 
-
-        serializer.is_valid(
-            raise_exception=True
-        )
-
-
-        item = (
-            serializer.save(
-                restaurant=
-                    restaurant
-            )
-        )
-
-
-        output = (
-            PartnerMenuItemSerializer(
-                item
-            )
-        )
-
+        output = PartnerMenuItemSerializer(item)
 
         return Response(
             output.data,
-            status=
-                status.HTTP_201_CREATED,
+            status=status.HTTP_201_CREATED,
         )
-
-
 # ============================================================
 # MENU ITEM UPDATE / DELETE
 # ============================================================
@@ -1354,6 +1271,28 @@ class PartnerMenuDetailView(
         FormParser,
     ]
 
+
+        # --------------------------------------------------------
+    # GET SINGLE MENU ITEM
+    # --------------------------------------------------------
+
+    def get(self, request, restaurant_id, menu_id):
+
+        if not ensure_partner(request.user):
+            return partner_required_response()
+
+        item = self.get_item(
+            request,
+            restaurant_id,
+            menu_id,
+        )
+
+        serializer = PartnerMenuItemSerializer(item)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )
 
     def get_item(
         self,
@@ -1643,7 +1582,7 @@ class PublicPartnerMenusView(APIView):
     """
 
     permission_classes = [
-        permissions.IsAuthenticated,
+        permissions.AllowAny,
     ]
 
     def get(self, request):

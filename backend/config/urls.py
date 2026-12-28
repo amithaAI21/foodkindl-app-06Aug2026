@@ -9,6 +9,11 @@ from rest_framework_simplejwt.views import (
 from invites.restaurant_location_views import PartnerRestaurantLocationPreviewView
 
 urlpatterns = [
+    
+    path(
+    "api/account/",
+    include("accounts.account_urls"),
+),
 
     path(
     "api/partner/restaurants/location-preview/",

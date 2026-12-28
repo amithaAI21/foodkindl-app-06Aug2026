@@ -16,6 +16,7 @@ from .views import (
     SessionContextView,
     UnblockMemberView,
     VerifyEmailView,
+    ReactivateAccountView
 )
 from .views import PartnerRestaurantsView
 
@@ -66,5 +67,11 @@ urlpatterns = [
     "partner-restaurants/",
     PartnerRestaurantsView.as_view(),
     name="partner-restaurants"
+),
+    
+    path(
+    "reactivate/",
+    ReactivateAccountView.as_view(),
+    name="reactivate-account",
 ),
 ]

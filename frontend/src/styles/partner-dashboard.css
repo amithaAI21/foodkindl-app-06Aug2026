@@ -1707,3 +1707,241 @@
     grid-template-columns: 1fr;
   }
 }
+
+.fkd-detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border: 1px solid #514235;
+  border-radius: 10px;
+  background: #1b1510;
+  color: #fff;
+  cursor: pointer;
+  margin-bottom: 22px;
+}
+
+.fkd-restaurant-dashboard {
+  color: #f8f3ec;
+}
+
+.fkd-restaurant-dashboard-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+  background: #19120e;
+  border: 1px solid #38291f;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.fkd-restaurant-dashboard-hero > img {
+  width: 100%;
+  height: 100%;
+  min-height: 340px;
+  max-height: 480px;
+  object-fit: cover;
+}
+
+.fkd-restaurant-dashboard-info {
+  padding: 28px;
+}
+
+.fkd-restaurant-dashboard-info h1 {
+  font-size: clamp(26px, 4vw, 38px);
+  margin: 12px 0;
+}
+
+.fkd-partner-tag {
+  color: #d6a15e;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.fkd-restaurant-dashboard-info > p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  color: #ded2c5;
+  line-height: 1.6;
+}
+
+.fkd-restaurant-dashboard-info a {
+  color: #e6b66f;
+}
+
+.fkd-restaurant-detail-section {
+  margin-top: 28px;
+  padding: 24px;
+  background: #19120e;
+  border: 1px solid #38291f;
+  border-radius: 16px;
+  color: #f8f3ec;
+}
+
+.fkd-restaurant-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 20px;
+}
+
+.fkd-restaurant-info-grid p {
+  color: #d4c7b9;
+}
+
+.fkd-restaurant-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.fkd-restaurant-gallery img {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.fkd-directory-card-body > button {
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #bd8042;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fkd-directory-card-body > button:hover {
+  background: #d49a57;
+}
+
+@media (max-width: 700px) {
+  .fkd-restaurant-dashboard-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .fkd-restaurant-dashboard-hero > img {
+    min-height: 240px;
+  }
+
+  .fkd-restaurant-dashboard-info {
+    padding: 20px;
+  }
+}
+
+/* Partner restaurant management */
+
+.fk-partner-danger-zone {
+  margin-top: 10px;
+  padding: 24px;
+  border: 1px solid #eadbd2;
+  border-radius: 14px;
+  background: #fffaf7;
+}
+
+.fk-partner-danger-zone h2 {
+  margin: 10px 0 8px;
+  color: #35251e;
+  font-size: 20px;
+}
+
+.fk-partner-danger-zone > p {
+  color: #79685e;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 22px;
+}
+
+.fk-danger-action-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 0;
+}
+
+.fk-danger-action-copy {
+  flex: 1;
+}
+
+.fk-danger-action-copy strong {
+  display: block;
+  color: #392920;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.fk-danger-action-copy p {
+  margin: 0;
+  color: #82736a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fk-danger-divider {
+  height: 1px;
+  background: #eadbd2;
+  margin: 8px 0;
+}
+
+.fk-deactivate-btn,
+.fk-delete-account-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 17px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: 0.2s ease;
+}
+
+.fk-deactivate-btn {
+  color: #75421f;
+  background: #fff0df;
+  border: 1px solid #e8c5a4;
+}
+
+.fk-deactivate-btn:hover {
+  background: #f8dfc5;
+}
+
+.fk-delete-account-btn {
+  color: #fff;
+  background: #a83227;
+  border: 1px solid #a83227;
+}
+
+.fk-delete-account-btn:hover {
+  background: #81251e;
+}
+
+.fk-deactivate-btn:disabled,
+.fk-delete-account-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .fk-partner-danger-zone {
+    padding: 17px;
+  }
+
+  .fk-danger-action-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .fk-deactivate-btn,
+  .fk-delete-account-btn {
+    width: 100%;
+  }
+}

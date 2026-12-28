@@ -249,19 +249,15 @@ class PartnerRestaurantSerializer(
 
 
         read_only_fields = (
-
-            "id",
-
-            "latitude",
-            "longitude",
-
-            "image_url",
-            "image_blob_key",
-            "image_original_name",
-            "image_content_type",
-
-            "is_foodkindl_partner",
-
-            "created_at",
-            "updated_at",
-        )
+                "id",
+                "latitude",
+                "longitude",
+                "image_url",
+                "image_blob_key",
+                "image_original_name",
+                "image_content_type",
+                "is_foodkindl_partner",
+                "is_active",
+                "created_at",
+                "updated_at",
+            )

@@ -3890,3 +3890,31 @@
   color: #ff9292;
   border: 1px solid rgba(244, 67, 54, 0.3);
 }
+
+.fk-delete-post-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid rgba(220, 80, 80, 0.3);
+  border-radius: 9px;
+  background: transparent;
+  color: #e47768;
+  font-size: 13px;
+  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.fk-delete-post-button:hover {
+  background: rgba(220, 80, 80, 0.12);
+  border-color: #e47768;
+}
+
+.fk-post-author-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
