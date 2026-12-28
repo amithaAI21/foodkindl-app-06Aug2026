@@ -497,7 +497,6 @@ MEDIA_URL = "/media/"
 
 MEDIA_ROOT = BASE_DIR / "media"
 # FoodKindl private AI moderation storage
-FOODKINDL_PRIVATE_MEDIA_ROOT = BASE_DIR / ".private_moderation"
 
 # CORS
 
@@ -721,9 +720,20 @@ LOGGING = {
 
 FRONTEND_URL = (
     os.environ.get("FRONTEND_URL", "").strip()
-    or ("http://localhost:5173" if DEBUG else "https://foodkindl.com")
+    or (
+        "http://localhost:5173"
+        if DEBUG
+        else "https://myfoodkindlapps.netlify.app"
+    )
 ).rstrip("/")
 
+# FOODKINDL ALLOWED MEDIA URLS
+
+FOODKINDL_ALLOWED_MEDIA_HOSTS = [
+    "myfoodkindlapps.netlify.app",
+    "foodkindl.com",
+    "www.foodkindl.com",
+]
 
 PUBLIC_BACKEND_URL = (
 

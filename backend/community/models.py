@@ -1,13 +1,6 @@
 
-import uuid
 from django.contrib.auth.models import User
 from django.db import models
-from .private_storage import private_storage, private_upload_to
-
-
-# ============================================================
-# COMMUNITY POST
-# ============================================================
 
 class Post(models.Model):
 
@@ -18,25 +11,7 @@ class Post(models.Model):
         ("video", "Video"),
     ]
 
-
-    class ModerationStatus(models.TextChoices):
-        PENDING = "pending_review", "Pending review"
-        PUBLISHED = "published", "Published"
-        REJECTED = "rejected", "Rejected"
-
-    moderation_status = models.CharField(
-        max_length=20, choices=ModerationStatus.choices,
-        default=ModerationStatus.PENDING, db_index=True,
-    )
-    moderation_revision = models.UUIDField(default=uuid.uuid4, editable=False)
-    moderation_score = models.PositiveSmallIntegerField(null=True, blank=True)
-    moderation_reason = models.CharField(max_length=500, blank=True, default="")
-    moderated_at = models.DateTimeField(null=True, blank=True)
-    moderation_image = models.FileField(storage=private_storage, upload_to=private_upload_to,
-                                        blank=True, default="")
-    moderation_video = models.FileField(storage=private_storage, upload_to=private_upload_to,
-                                        blank=True, default="")
-
+    # AUTHOR
 
     author = models.ForeignKey(
         User,
@@ -44,6 +19,7 @@ class Post(models.Model):
         related_name="posts",
     )
 
+    # POST TYPE
 
     post_type = models.CharField(
         max_length=20,
@@ -52,24 +28,19 @@ class Post(models.Model):
         db_index=True,
     )
 
+    # POST CONTENT
 
     title = models.CharField(
         max_length=200,
         blank=True,
     )
 
-
     text = models.TextField(
         blank=True,
     )
 
-
     # ========================================================
     # LEGACY DJANGO MEDIA
-    #
-    # Keep temporarily so old records
-    # continue working.
-    # New uploads should use Blob fields below.
     # ========================================================
 
     image = models.ImageField(
@@ -78,13 +49,11 @@ class Post(models.Model):
         null=True,
     )
 
-
     video = models.FileField(
         upload_to="posts/videos/",
         blank=True,
         null=True,
     )
-
 
     # ========================================================
     # NETLIFY BLOB IMAGE
@@ -96,13 +65,11 @@ class Post(models.Model):
         default="",
     )
 
-
     image_url = models.URLField(
         max_length=1200,
         blank=True,
         default="",
     )
-
 
     image_original_name = models.CharField(
         max_length=255,
@@ -110,13 +77,11 @@ class Post(models.Model):
         default="",
     )
 
-
     image_content_type = models.CharField(
         max_length=100,
         blank=True,
         default="",
     )
-
 
     # ========================================================
     # NETLIFY BLOB VIDEO
@@ -128,13 +93,11 @@ class Post(models.Model):
         default="",
     )
 
-
     video_url = models.URLField(
         max_length=1200,
         blank=True,
         default="",
     )
-
 
     video_original_name = models.CharField(
         max_length=255,
@@ -142,19 +105,20 @@ class Post(models.Model):
         default="",
     )
 
-
     video_content_type = models.CharField(
         max_length=100,
         blank=True,
         default="",
     )
 
+    # ========================================================
+    # LOCATION
+    # ========================================================
 
     location_name = models.CharField(
         max_length=180,
         blank=True,
     )
-
 
     latitude = models.DecimalField(
         max_digits=9,
@@ -163,7 +127,6 @@ class Post(models.Model):
         null=True,
     )
 
-
     longitude = models.DecimalField(
         max_digits=9,
         decimal_places=6,
@@ -171,32 +134,31 @@ class Post(models.Model):
         null=True,
     )
 
+    # ========================================================
+    # SHARING
+    # ========================================================
 
     share_count = models.PositiveIntegerField(
         default=0,
     )
 
+    # ========================================================
+    # CREATED DATE
+    # ========================================================
 
     created_at = models.DateTimeField(
         auto_now_add=True,
         db_index=True,
     )
 
-
     class Meta:
-        ordering = [
-            "-created_at"
-        ]
-
+        ordering = ["-created_at"]
 
     def __str__(self):
         return (
             self.title
             or self.text[:50]
-            or (
-                f"{self.author.email} "
-                f"({self.post_type})"
-            )
+            or f"{self.author.email} ({self.post_type})"
         )
 
 

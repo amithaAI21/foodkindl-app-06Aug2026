@@ -27,7 +27,6 @@ from .models import (
     Post,
     PostComment,
     PostReaction,
-    PostReport,
     PostView,
     SavedPost,
     SharedPost,
@@ -44,7 +43,6 @@ from .serializers import (
     InvitationSerializer,
     MemberSerializer,
     PostCommentSerializer,
-    PostReportSerializer,
     PostSerializer,
     SharedPostSerializer,
 )
@@ -56,6 +54,7 @@ from .recipe_throttles import (
     MemberRecipeThrottle,
 )
 
+
 class PostViewSet(viewsets.ModelViewSet):
     serializer_class = PostSerializer
 
@@ -65,11 +64,6 @@ class PostViewSet(viewsets.ModelViewSet):
         IsOwnerOrReadOnly,
     ]
 
-    # JSON is now the preferred format because
-    # Netlify Blob uploads return URLs / keys.
-    #
-    # Multipart/FormParser are retained so older
-    # Django-uploaded posts still continue working.
     parser_classes = [
         JSONParser,
         MultiPartParser,
@@ -90,12 +84,9 @@ class PostViewSet(viewsets.ModelViewSet):
                 "community_shares",
                 Prefetch(
                     "comments",
-                    queryset=(
-                        PostComment.objects
-                        .select_related(
-                            "author",
-                            "author__profile",
-                        )
+                    queryset=PostComment.objects.select_related(
+                        "author",
+                        "author__profile",
                     ),
                 ),
             )
@@ -103,98 +94,39 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = self.base_queryset().order_by("-created_at")
-        # Only authors can read/edit/delete their unpublished posts.
-        # All public interactions (including anonymous views) require approval.
-        published = Q(moderation_status=Post.ModerationStatus.PUBLISHED)
-        if self.request.user.is_authenticated and self.action in {
-            "retrieve", "update", "partial_update", "destroy"
-        }:
-            return queryset.filter(published | Q(author=self.request.user))
-        queryset = queryset.filter(published)
+
         if self.action == "list" and self.request.user.is_authenticated:
-            queryset = queryset.exclude(author=self.request.user)
+            queryset = queryset.exclude(
+                author=self.request.user
+            )
+
         return queryset
 
     def perform_create(self, serializer):
         serializer.save(
-            moderation_status="published"
+            author=self.request.user
         )
 
     def perform_update(self, serializer):
-        # Do not restore posts hidden by reports or previously rejected.
-        with transaction.atomic():
-            current = Post.objects.select_for_update().get(pk=serializer.instance.pk)
-            if current.moderation_status != Post.ModerationStatus.PUBLISHED:
-                raise ValidationError("This unpublished post must be handled by an administrator.")
-            serializer.instance = current
-            updates = {}
-            for kind in ("image", "video"):
-                if kind in serializer.validated_data:
-                    updates["moderation_" + kind] = ""
-                    for suffix in ("url", "blob_key", "original_name", "content_type"):
-                        updates[kind + "_" + suffix] = ""
-            serializer.save(**updates)
-
-    @action(detail=True, methods=["post"], url_path="report",
-            permission_classes=[permissions.IsAuthenticated, IsVerifiedMember])
-    def report(self, request, pk=None):
-        serializer = PostReportSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        visible_post = self.get_object()
-        with transaction.atomic():
-            post = Post.objects.select_for_update().filter(
-                pk=visible_post.pk,
-                moderation_status=Post.ModerationStatus.PUBLISHED,
-            ).first()
-            if post is None:
-                return Response({"detail": "Post is no longer available."},
-                                status=status.HTTP_404_NOT_FOUND)
-            if post.author_id == request.user.pk:
-                return Response({"detail": "You cannot report your own post."},
-                                status=status.HTTP_400_BAD_REQUEST)
-            report, created = PostReport.objects.get_or_create(
-                post=post, reporter=request.user, revision=post.moderation_revision,
-                defaults=serializer.validated_data,
-            )
-            # Each account can count once for the current review cycle.
-            count = PostReport.objects.filter(
-                post=post, revision=post.moderation_revision).count()
-            if count >= 5:
-                Post.objects.filter(pk=post.pk).update(
-                    moderation_status=Post.ModerationStatus.PENDING,
-                    moderation_reason="Temporarily hidden after community reports; admin review required.",
-                    moderated_at=None,
-                )
-            return Response(
-                {"detail": "Report received. Thank you." if created
-                 else "You have already reported this post.",
-                 "reported": True},
-                status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
-            )
+        serializer.save()
 
     @action(
         detail=False,
         methods=["get"],
         url_path="my-posts",
-        permission_classes=[
-            permissions.IsAuthenticated,
-        ],
+        permission_classes=[permissions.IsAuthenticated],
     )
     def my_posts(self, request):
         posts = (
             self.base_queryset()
-            .filter(
-                author=request.user
-            )
+            .filter(author=request.user)
             .order_by("-created_at")
         )
 
         serializer = PostSerializer(
             posts,
             many=True,
-            context={
-                "request": request,
-            },
+            context={"request": request},
         )
 
         return Response(
@@ -214,7 +146,6 @@ class PostViewSet(viewsets.ModelViewSet):
     def reposts(self, request):
         reposts = (
             SharedPost.objects
-            .filter(original_post__moderation_status=Post.ModerationStatus.PUBLISHED)
             .select_related(
                 "shared_by",
                 "shared_by__profile",
@@ -229,24 +160,17 @@ class PostViewSet(viewsets.ModelViewSet):
                 "original_post__community_shares",
                 "original_post__comments",
             )
-            .exclude(
-                shared_by=request.user
-            )
+            .exclude(shared_by=request.user)
             .order_by("-created_at")
         )
 
         serializer = SharedPostSerializer(
             reposts,
             many=True,
-            context={
-                "request": request,
-            },
+            context={"request": request},
         )
 
-        return Response(
-            serializer.data,
-            status=status.HTTP_200_OK,
-        )
+        return Response(serializer.data)
 
     @action(
         detail=False,
@@ -257,34 +181,18 @@ class PostViewSet(viewsets.ModelViewSet):
             IsVerifiedMember,
         ],
     )
-    def user_reposts(
-        self,
-        request,
-    ):
-        user_id = (
-            request.query_params.get(
-                "user_id"
-            )
-        )
+    def user_reposts(self, request):
+        user_id = request.query_params.get("user_id")
 
         if not user_id:
             return Response(
-                {
-                    "user_id":
-                        "User ID is required."
-                },
-                status=(
-                    status
-                    .HTTP_400_BAD_REQUEST
-                ),
+                {"user_id": "User ID is required."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         reposts = (
             SharedPost.objects
-            .filter(original_post__moderation_status=Post.ModerationStatus.PUBLISHED)
-            .filter(
-                shared_by_id=user_id
-            )
+            .filter(shared_by_id=user_id)
             .select_related(
                 "shared_by",
                 "shared_by__profile",
@@ -305,15 +213,10 @@ class PostViewSet(viewsets.ModelViewSet):
         serializer = SharedPostSerializer(
             reposts,
             many=True,
-            context={
-                "request": request,
-            },
+            context={"request": request},
         )
 
-        return Response(
-            serializer.data,
-            status=status.HTTP_200_OK,
-        )
+        return Response(serializer.data)
 
     @action(
         detail=True,
@@ -323,77 +226,35 @@ class PostViewSet(viewsets.ModelViewSet):
             IsVerifiedMember,
         ],
     )
-    def react(
-        self,
-        request,
-        pk=None,
-    ):
+    def react(self, request, pk=None):
         post = self.get_object()
 
-        reaction_type = (
-            request.data.get(
-                "reaction_type"
-            )
-        )
+        reaction_type = request.data.get("reaction_type")
 
         valid_reactions = {
-            "like",
-            "love",
-            "haha",
-            "wow",
-            "sad",
-            "angry",
+            "like", "love", "haha",
+            "wow", "sad", "angry",
         }
 
-        if (
-            reaction_type
-            not in valid_reactions
-        ):
+        if reaction_type not in valid_reactions:
             return Response(
-                {
-                    "detail":
-                        "Invalid reaction type."
-                },
-                status=(
-                    status
-                    .HTTP_400_BAD_REQUEST
-                ),
+                {"detail": "Invalid reaction type."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        reaction, _ = (
-            PostReaction.objects
-            .update_or_create(
-                post=post,
-                user=request.user,
-                defaults={
-                    "reaction_type":
-                        reaction_type,
-                },
-            )
+        reaction, _ = PostReaction.objects.update_or_create(
+            post=post,
+            user=request.user,
+            defaults={"reaction_type": reaction_type},
         )
 
-        serializer = (
-            self.get_serializer(
-                post
-            )
-        )
+        serializer = self.get_serializer(post)
 
-        return Response(
-            {
-                "my_reaction":
-                    reaction.reaction_type,
-
-                "reaction_count":
-                    serializer.data[
-                        "reaction_count"
-                    ],
-
-                "reaction_summary":
-                    serializer.data[
-                        "reaction_summary"
-                    ],
-            }
-        )
+        return Response({
+            "my_reaction": reaction.reaction_type,
+            "reaction_count": serializer.data["reaction_count"],
+            "reaction_summary": serializer.data["reaction_summary"],
+        })
 
     @action(
         detail=True,
@@ -403,11 +264,7 @@ class PostViewSet(viewsets.ModelViewSet):
             IsVerifiedMember,
         ],
     )
-    def remove_reaction(
-        self,
-        request,
-        pk=None,
-    ):
+    def remove_reaction(self, request, pk=None):
         post = self.get_object()
 
         PostReaction.objects.filter(
@@ -415,25 +272,13 @@ class PostViewSet(viewsets.ModelViewSet):
             user=request.user,
         ).delete()
 
-        serializer = (
-            self.get_serializer(post)
-        )
+        serializer = self.get_serializer(post)
 
-        return Response(
-            {
-                "my_reaction": None,
-
-                "reaction_count":
-                    serializer.data[
-                        "reaction_count"
-                    ],
-
-                "reaction_summary":
-                    serializer.data[
-                        "reaction_summary"
-                    ],
-            }
-        )
+        return Response({
+            "my_reaction": None,
+            "reaction_count": serializer.data["reaction_count"],
+            "reaction_summary": serializer.data["reaction_summary"],
+        })
 
     @action(
         detail=True,
@@ -443,87 +288,48 @@ class PostViewSet(viewsets.ModelViewSet):
             IsVerifiedMember,
         ],
     )
-    def toggle_save(
-        self,
-        request,
-        pk=None,
-    ):
+    def toggle_save(self, request, pk=None):
         post = self.get_object()
 
-        saved_post, created = (
-            SavedPost.objects
-            .get_or_create(
-                post=post,
-                user=request.user,
-            )
+        saved_post, created = SavedPost.objects.get_or_create(
+            post=post,
+            user=request.user,
         )
 
         if not created:
             saved_post.delete()
 
-        return Response(
-            {
-                "saved": created,
-            }
-        )
+        return Response({"saved": created})
 
     @action(
         detail=True,
         methods=["post"],
-        permission_classes=[
-            permissions.AllowAny
-        ],
+        permission_classes=[permissions.AllowAny],
     )
-    def record_view(
-        self,
-        request,
-        pk=None,
-    ):
+    def record_view(self, request, pk=None):
         post = self.get_object()
 
         if request.user.is_authenticated:
-            _, created = (
-                PostView.objects
-                .get_or_create(
-                    post=post,
-                    user=request.user,
-                )
+            _, created = PostView.objects.get_or_create(
+                post=post,
+                user=request.user,
             )
-
         else:
-            if (
-                not request
-                .session
-                .session_key
-            ):
+            if not request.session.session_key:
                 request.session.create()
 
-            session_key = (
-                request
-                .session
-                .session_key
+            session_key = request.session.session_key
+
+            _, created = PostView.objects.get_or_create(
+                post=post,
+                user=None,
+                session_key=session_key,
             )
 
-            _, created = (
-                PostView.objects
-                .get_or_create(
-                    post=post,
-                    user=None,
-                    session_key=session_key,
-                )
-            )
-
-        return Response(
-            {
-                "view_recorded":
-                    created,
-
-                "unique_view_count":
-                    post
-                    .unique_views
-                    .count(),
-            }
-        )
+        return Response({
+            "view_recorded": created,
+            "unique_view_count": post.unique_views.count(),
+        })
 
     @action(
         detail=True,
@@ -533,68 +339,37 @@ class PostViewSet(viewsets.ModelViewSet):
             IsVerifiedMember,
         ],
     )
-    def share_to_community(
-        self,
-        request,
-        pk=None,
-    ):
+    def share_to_community(self, request, pk=None):
         post = self.get_object()
 
         message = (
-            request.data.get(
-                "message",
-                "",
-            )
-            or ""
+            request.data.get("message", "") or ""
         ).strip()
 
         if len(message) > 2000:
             return Response(
-                {
-                    "message":
-                        (
-                            "Repost message "
-                            "cannot exceed "
-                            "2,000 characters."
-                        )
-                },
-                status=(
-                    status
-                    .HTTP_400_BAD_REQUEST
-                ),
+                {"message": "Repost message cannot exceed 2,000 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        shared_post = (
-            SharedPost.objects.create(
-                original_post=post,
-                shared_by=request.user,
-                message=message,
-            )
+        shared_post = SharedPost.objects.create(
+            original_post=post,
+            shared_by=request.user,
+            message=message,
         )
 
-        Post.objects.filter(
-            pk=post.pk
-        ).update(
-            share_count=(
-                F("share_count") + 1
-            )
+        Post.objects.filter(pk=post.pk).update(
+            share_count=F("share_count") + 1
         )
 
-        serializer = (
-            SharedPostSerializer(
-                shared_post,
-                context={
-                    "request": request,
-                },
-            )
+        serializer = SharedPostSerializer(
+            shared_post,
+            context={"request": request},
         )
 
         return Response(
             serializer.data,
-            status=(
-                status
-                .HTTP_201_CREATED
-            ),
+            status=status.HTTP_201_CREATED,
         )
 
     @action(
@@ -605,25 +380,15 @@ class PostViewSet(viewsets.ModelViewSet):
             IsVerifiedMember,
         ],
     )
-    def add_comment(
-        self,
-        request,
-        pk=None,
-    ):
+    def add_comment(self, request, pk=None):
         post = self.get_object()
 
-        serializer = (
-            PostCommentSerializer(
-                data=request.data,
-                context={
-                    "request": request,
-                },
-            )
+        serializer = PostCommentSerializer(
+            data=request.data,
+            context={"request": request},
         )
 
-        serializer.is_valid(
-            raise_exception=True
-        )
+        serializer.is_valid(raise_exception=True)
 
         comment = serializer.save(
             post=post,
@@ -633,15 +398,11 @@ class PostViewSet(viewsets.ModelViewSet):
         return Response(
             PostCommentSerializer(
                 comment,
-                context={
-                    "request": request,
-                },
+                context={"request": request},
             ).data,
-            status=(
-                status
-                .HTTP_201_CREATED
-            ),
+            status=status.HTTP_201_CREATED,
         )
+
 
 class FoodListingViewSet(
     viewsets.ModelViewSet
