@@ -1,61 +1,149 @@
+// frontend/netlify/functions/media.mjs
+
 import { getStore } from "@netlify/blobs";
 
-/* ============================================================
-   STORE
-============================================================ */
-
-const PUBLIC_STORE = "foodkindl-media";
+const STORE_NAME = "foodkindl-media";
 
 const ALLOWED_FOLDERS = [
-  "images/",
-  "videos/",
-  "documents/",
-  "files/",
+  "images",
+  "videos",
+  "documents",
+  "files",
 ];
 
-const CONTENT_TYPES = {
+const MIME_TYPES = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
-  gif: "image/gif",
   mp4: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
   pdf: "application/pdf",
 };
 
-
-/* ============================================================
-   JSON RESPONSE
-============================================================ */
-
-function jsonResponse(body, status = 200) {
-  return new Response(JSON.stringify(body), {
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
 }
 
+function getMimeType(key, metadata = {}) {
+  if (
+    metadata.contentType &&
+    typeof metadata.contentType === "string"
+  ) {
+    return metadata.contentType;
+  }
 
-/* ============================================================
-   MEDIA HANDLER
-============================================================ */
+  const extension = key.split(".").pop()?.toLowerCase();
 
-export default async function handler(request) {
+  return MIME_TYPES[extension] || "application/octet-stream";
+}
 
-  /* ==========================================================
-     VALIDATE METHOD
-  ========================================================== */
+function isAllowedKey(key) {
+  if (!key || typeof key !== "string") {
+    return false;
+  }
+
+  if (key.length > 500) {
+    return false;
+  }
+
+  if (key.includes("\\") || key.includes("\0")) {
+    return false;
+  }
+
+  const parts = key.split("/");
+
+  if (parts.length !== 2) {
+    return false;
+  }
+
+  const [folder, filename] = parts;
+
+  if (!ALLOWED_FOLDERS.includes(folder)) {
+    return false;
+  }
 
   if (
-    request.method !== "GET" &&
-    request.method !== "HEAD"
+    !filename ||
+    filename === "." ||
+    filename === ".." ||
+    filename.includes("..")
   ) {
+    return false;
+  }
+
+  // Never serve private identity documents from this public endpoint.
+  if (
+    folder === "documents" &&
+    /government[-_]?ids?/i.test(filename)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function parseRange(rangeHeader, fileSize) {
+  if (!rangeHeader) {
+    return null;
+  }
+
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+
+  if (!match) {
+    return { invalid: true };
+  }
+
+  const startText = match[1];
+  const endText = match[2];
+
+  let start;
+  let end;
+
+  // Suffix range, for example: bytes=-500
+  if (!startText) {
+    const suffixLength = Number(endText);
+
+    if (!Number.isInteger(suffixLength) || suffixLength <= 0) {
+      return { invalid: true };
+    }
+
+    start = Math.max(fileSize - suffixLength, 0);
+    end = fileSize - 1;
+  } else {
+    start = Number(startText);
+    end = endText ? Number(endText) : fileSize - 1;
+
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start ||
+      start >= fileSize
+    ) {
+      return { invalid: true };
+    }
+
+    end = Math.min(end, fileSize - 1);
+  }
+
+  return {
+    start,
+    end,
+    length: end - start + 1,
+  };
+}
+
+export default async function handler(request) {
+  if (!["GET", "HEAD"].includes(request.method)) {
     return jsonResponse(
       {
         success: false,
@@ -66,130 +154,29 @@ export default async function handler(request) {
   }
 
   try {
-
-    /* ========================================================
-       REQUEST URL
-    ======================================================== */
-
     const requestUrl = new URL(request.url);
+    const key = requestUrl.searchParams.get("key");
 
-    const rawKey = requestUrl.searchParams.get("key");
-
-    if (!rawKey) {
+    if (!isAllowedKey(key)) {
       return jsonResponse(
         {
           success: false,
-          error: "Missing media key.",
+          error: "Invalid or unsupported media key.",
         },
         400
       );
     }
-
-    const key = String(rawKey).trim();
-
-    if (
-      !key ||
-      key.includes("..") ||
-      key.includes("\\") ||
-      key.includes("\0")
-    ) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Invalid media key.",
-        },
-        400
-      );
-    }
-
-
-    /* ========================================================
-       SECURITY
-       NEVER SERVE GOVERNMENT IDS
-    ======================================================== */
-
-    const normalizedKey = key.toLowerCase();
-
-    if (
-      normalizedKey
-        .split("/")
-        .includes("government-ids")
-    ) {
-      console.warn(
-        "PRIVATE MEDIA ACCESS BLOCKED:",
-        key
-      );
-
-      return jsonResponse(
-        {
-          success: false,
-          error: "Access denied.",
-        },
-        403
-      );
-    }
-
-
-    /* ========================================================
-       VALIDATE PUBLIC MEDIA FOLDER
-    ======================================================== */
-
-    const validPublicKey = ALLOWED_FOLDERS.some(
-      (folder) => key.startsWith(folder)
-    );
-
-    if (!validPublicKey) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Invalid public media key.",
-        },
-        400
-      );
-    }
-
-    console.log(
-      "FOODKINDL MEDIA REQUEST:",
-      {
-        key,
-        method: request.method,
-      }
-    );
-
-
-    /* ========================================================
-       CONNECT TO NETLIFY BLOBS
-    ======================================================== */
 
     const store = getStore({
-      name: PUBLIC_STORE,
+      name: STORE_NAME,
       consistency: "strong",
     });
 
-
-    /* ========================================================
-       LOAD BLOB
-    ======================================================== */
-
-    const result = await store.getWithMetadata(
-      key,
-      {
-        type: "blob",
-      }
-    );
-
-
-    /* ========================================================
-       MEDIA NOT FOUND
-    ======================================================== */
+    const result = await store.getWithMetadata(key, {
+      type: "blob",
+    });
 
     if (!result || !result.data) {
-
-      console.warn(
-        "FOODKINDL MEDIA NOT FOUND:",
-        key
-      );
-
       return jsonResponse(
         {
           success: false,
@@ -199,210 +186,51 @@ export default async function handler(request) {
       );
     }
 
-    const mediaBlob = result.data;
-    const totalSize = mediaBlob.size;
-
-    if (!totalSize) {
-      return jsonResponse(
-        {
-          success: false,
-          error: "Media file is empty.",
-        },
-        404
-      );
-    }
-
-
-    /* ========================================================
-       DETERMINE CONTENT TYPE
-    ======================================================== */
-
-    const extension = key
-      .split(".")
-      .pop()
-      ?.toLowerCase();
-
-    const extensionType =
-      CONTENT_TYPES[extension];
-
-    const storedContentType =
-      result.metadata?.contentType ||
-      result.metadata?.content_type ||
-      mediaBlob.type ||
-      "";
-
-    // Only serve known safe media types inline.
-    const supportedTypes = Object.values(
-      CONTENT_TYPES
-    );
-
-    const contentType = supportedTypes.includes(
-      storedContentType
-    )
-      ? storedContentType
-      : extensionType ||
-        "application/octet-stream";
-
-
-    /* ========================================================
-       RESPONSE HEADERS
-    ======================================================== */
+    const blob = result.data;
+    const metadata = result.metadata || {};
+    const fileSize = blob.size;
+    const contentType = getMimeType(key, metadata);
 
     const headers = new Headers({
       "Content-Type": contentType,
-
-      "Content-Length": String(totalSize),
-
-      "Cache-Control":
-        "public, max-age=3600",
-
-      "X-Content-Type-Options":
-        "nosniff",
-
-      "Accept-Ranges":
-        "bytes",
-
-      "Content-Disposition":
-        contentType === "application/octet-stream"
-          ? "attachment"
-          : "inline",
+      "Content-Length": String(fileSize),
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": "inline",
     });
 
-
-    /* ========================================================
-       HEAD REQUEST
-    ======================================================== */
-
     if (request.method === "HEAD") {
-
       return new Response(null, {
         status: 200,
         headers,
       });
     }
 
+    const rangeHeader = request.headers.get("Range");
+    const range = parseRange(rangeHeader, fileSize);
 
-    /* ========================================================
-       VIDEO RANGE REQUESTS
-    ======================================================== */
+    if (range?.invalid) {
+      headers.set("Content-Range", `bytes */${fileSize}`);
 
-    const range = request.headers.get("range");
+      return new Response(null, {
+        status: 416,
+        headers,
+      });
+    }
 
     if (range) {
-
-      const match = /^bytes=(\d*)-(\d*)$/.exec(
-        range
-      );
-
-      const invalidRange = () =>
-        new Response(null, {
-          status: 416,
-          headers: {
-            "Content-Range":
-              `bytes */${totalSize}`,
-
-            "Accept-Ranges":
-              "bytes",
-          },
-        });
-
-      if (
-        !match ||
-        (!match[1] && !match[2])
-      ) {
-        return invalidRange();
-      }
-
-      let start;
-      let end;
-
-
-      /* ======================================================
-         SUFFIX BYTE RANGE
-      ====================================================== */
-
-      if (!match[1]) {
-
-        const suffixLength = Number(match[2]);
-
-        if (
-          !Number.isSafeInteger(suffixLength) ||
-          suffixLength <= 0
-        ) {
-          return invalidRange();
-        }
-
-        start = Math.max(
-          totalSize - suffixLength,
-          0
-        );
-
-        end = totalSize - 1;
-
-      } else {
-
-        start = Number(match[1]);
-
-        end = match[2]
-          ? Number(match[2])
-          : totalSize - 1;
-
-        end = Math.min(
-          end,
-          totalSize - 1
-        );
-      }
-
-
-      /* ======================================================
-         VALIDATE RANGE
-      ====================================================== */
-
-      if (
-        !Number.isSafeInteger(start) ||
-        !Number.isSafeInteger(end) ||
-        start < 0 ||
-        start >= totalSize ||
-        end < start
-      ) {
-        return invalidRange();
-      }
-
-
-      /* ======================================================
-         EXTRACT REQUESTED VIDEO PORTION
-      ====================================================== */
-
-      const partialBlob = mediaBlob.slice(
-        start,
-        end + 1,
+      const partialBlob = blob.slice(
+        range.start,
+        range.end + 1,
         contentType
       );
 
+      headers.set("Content-Length", String(range.length));
       headers.set(
         "Content-Range",
-        `bytes ${start}-${end}/${totalSize}`
+        `bytes ${range.start}-${range.end}/${fileSize}`
       );
-
-      headers.set(
-        "Content-Length",
-        String(partialBlob.size)
-      );
-
-      console.log(
-        "FOODKINDL PARTIAL MEDIA RESPONSE:",
-        {
-          key,
-          start,
-          end,
-          totalSize,
-        }
-      );
-
-
-      /* ======================================================
-         RETURN PARTIAL CONTENT
-      ====================================================== */
 
       return new Response(partialBlob, {
         status: 206,
@@ -410,474 +238,19 @@ export default async function handler(request) {
       });
     }
 
-
-    /* ========================================================
-       RETURN COMPLETE MEDIA
-    ======================================================== */
-
-    console.log(
-      "FOODKINDL MEDIA SUCCESS:",
-      {
-        key,
-        contentType,
-        size: totalSize,
-      }
-    );
-
-    return new Response(mediaBlob, {
+    return new Response(blob, {
       status: 200,
       headers,
     });
-
-
   } catch (error) {
-
-    console.error(
-      "NETLIFY BLOB READ ERROR:",
-      {
-        name: error?.name,
-        message: error?.message,
-        stack: error?.stack,
-      }
-    );
+    console.error("FoodKindl media serving error:", error);
 
     return jsonResponse(
       {
         success: false,
-        error: "Unable to load media.",
+        error: "Unable to retrieve media. Check Netlify function logs.",
       },
       500
     );
   }
 }
-
-
-
-// import {
-//   getStore,
-// } from "@netlify/blobs";
-
-
-// /* ============================================================
-//    STORE
-// ============================================================ */
-
-// const PUBLIC_STORE =
-//   "foodkindl-media";
-
-
-// /* ============================================================
-//    JSON RESPONSE
-// ============================================================ */
-
-// function jsonResponse(
-//   body,
-//   status = 200
-// ) {
-
-//   return new Response(
-//     JSON.stringify(body),
-//     {
-//       status,
-
-//       headers: {
-//         "Content-Type":
-//           "application/json",
-
-//         "Cache-Control":
-//           "no-store",
-//       },
-//     }
-//   );
-// }
-
-
-// /* ============================================================
-//    MEDIA HANDLER
-// ============================================================ */
-
-// export default async function handler(
-//   request
-// ) {
-
-//   /* ==========================================================
-//      METHOD
-//   ========================================================== */
-
-//   if (
-//     request.method !== "GET"
-//   ) {
-
-//     return jsonResponse(
-//       {
-//         success: false,
-
-//         error:
-//           "Method not allowed.",
-//       },
-//       405
-//     );
-//   }
-
-
-//   try {
-
-//     /* ========================================================
-//        REQUEST URL
-//     ======================================================== */
-
-//     const requestUrl =
-//       new URL(
-//         request.url
-//       );
-
-
-//     const rawKey =
-//       requestUrl
-//         .searchParams
-//         .get("key");
-
-
-//     /* ========================================================
-//        VALIDATE KEY
-//     ======================================================== */
-
-//     if (!rawKey) {
-
-//       return jsonResponse(
-//         {
-//           success: false,
-
-//           error:
-//             "Missing media key.",
-//         },
-//         400
-//       );
-//     }
-
-
-//     const key =
-//       String(
-//         rawKey
-//       ).trim();
-
-
-//     if (!key) {
-
-//       return jsonResponse(
-//         {
-//           success: false,
-
-//           error:
-//             "Invalid media key.",
-//         },
-//         400
-//       );
-//     }
-
-
-//     console.log(
-//       "FOODKINDL MEDIA REQUEST:",
-//       {
-//         key,
-//       }
-//     );
-
-
-//     /* ========================================================
-//        SECURITY
-//        NEVER SERVE GOVERNMENT IDs HERE
-//     ======================================================== */
-
-//     if (
-//       key.startsWith(
-//         "government-ids/"
-//       )
-//     ) {
-
-//       console.warn(
-//         "PUBLIC MEDIA ACCESS BLOCKED:",
-//         key
-//       );
-
-
-//       return jsonResponse(
-//         {
-//           success: false,
-
-//           error:
-//             "Access denied.",
-//         },
-//         403
-//       );
-//     }
-
-
-//     /*
-//      * Public upload keys should normally
-//      * begin with one of these folders.
-//      */
-
-//     const allowedFolders = [
-//       "images/",
-//       "videos/",
-//       "documents/",
-//       "files/",
-//     ];
-
-
-//     const validPublicKey =
-//       allowedFolders.some(
-//         folder =>
-//           key.startsWith(
-//             folder
-//           )
-//       );
-
-
-//     if (!validPublicKey) {
-
-//       console.warn(
-//         "INVALID PUBLIC MEDIA KEY:",
-//         key
-//       );
-
-
-//       return jsonResponse(
-//         {
-//           success: false,
-
-//           error:
-//             "Invalid media key.",
-//         },
-//         400
-//       );
-//     }
-
-
-//     /* ========================================================
-//        STORE
-//     ======================================================== */
-
-//     const store =
-//       getStore(
-//         PUBLIC_STORE
-//       );
-
-
-//     /* ========================================================
-//        LOAD BLOB
-//     ======================================================== */
-
-//     const result =
-//       await store.getWithMetadata(
-//         key,
-//         {
-//           type:
-//             "blob",
-//         }
-//       );
-
-
-//     /* ========================================================
-//        NOT FOUND
-//     ======================================================== */
-
-//     if (
-//       !result ||
-//       !result.data
-//     ) {
-
-//       console.warn(
-//         "FOODKINDL MEDIA NOT FOUND:",
-//         key
-//       );
-
-
-//       return jsonResponse(
-//         {
-//           success: false,
-
-//           error:
-//             "Media not found.",
-//         },
-//         404
-//       );
-//     }
-
-
-//     /* ========================================================
-//        CONTENT TYPE
-//     ======================================================== */
-
-//     let contentType =
-//       result.metadata
-//         ?.contentType
-//       ||
-//       result.metadata
-//         ?.content_type
-//       ||
-//       result.data
-//         ?.type
-//       ||
-//       "";
-
-
-//     /*
-//      * Fallback based on extension
-//      * when Blob metadata is unavailable.
-//      */
-
-//     if (!contentType) {
-
-//       const extension =
-//         key
-//           .split(".")
-//           .pop()
-//           ?.toLowerCase();
-
-
-//       const contentTypes = {
-
-//         jpg:
-//           "image/jpeg",
-
-//         jpeg:
-//           "image/jpeg",
-
-//         png:
-//           "image/png",
-
-//         webp:
-//           "image/webp",
-
-//         gif:
-//           "image/gif",
-
-//         mp4:
-//           "video/mp4",
-
-//         webm:
-//           "video/webm",
-
-//         mov:
-//           "video/quicktime",
-
-//         pdf:
-//           "application/pdf",
-
-//       };
-
-
-//       contentType =
-//         contentTypes[
-//           extension
-//         ]
-//         ||
-//         "application/octet-stream";
-//     }
-
-
-//     /* ========================================================
-//        DEBUG
-//     ======================================================== */
-
-//     console.log(
-//       "FOODKINDL MEDIA SUCCESS:",
-//       {
-//         key,
-
-//         contentType,
-
-//         metadata:
-//           result.metadata || null,
-
-//         size:
-//           result.data?.size,
-//       }
-//     );
-
-
-//     /* ========================================================
-//        MEDIA RESPONSE
-//     ======================================================== */
-
-//     const headers =
-//       new Headers();
-
-
-//     headers.set(
-//       "Content-Type",
-//       contentType
-//     );
-
-
-//     headers.set(
-//       "Cache-Control",
-//       "public, max-age=86400, stale-while-revalidate=604800"
-//     );
-
-
-//     headers.set(
-//       "X-Content-Type-Options",
-//       "nosniff"
-//     );
-
-
-//     headers.set(
-//       "Accept-Ranges",
-//       "bytes"
-//     );
-
-
-//     /*
-//      * Allow media to render inside
-//      * <img> and <video> elements.
-//      */
-
-//     headers.set(
-//       "Content-Disposition",
-//       "inline"
-//     );
-
-
-//     return new Response(
-//       result.data,
-//       {
-//         status:
-//           200,
-
-//         headers,
-//       }
-//     );
-
-
-//   } catch (error) {
-
-//     console.error(
-//       "NETLIFY BLOB READ ERROR:",
-//       {
-//         name:
-//           error?.name,
-
-//         message:
-//           error?.message,
-
-//         stack:
-//           error?.stack,
-//       }
-//     );
-
-
-//     return jsonResponse(
-//       {
-//         success: false,
-
-//         error:
-//           error?.message ||
-//           "Unable to load media.",
-//       },
-//       500
-//     );
-//   }
-// }

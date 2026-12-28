@@ -1,28 +1,45 @@
+// frontend/netlify/functions/media-upload.mjs
 
 import { getStore } from "@netlify/blobs";
+import { randomUUID } from "node:crypto";
 
 const STORE_NAME = "foodkindl-media";
+const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4 MB
 
-// Keep files under Netlify's effective upload limit.
-const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
-const MAX_VIDEO_SIZE = 4 * 1024 * 1024;
-
-const ALLOWED_TYPES = {
-  "image/jpeg": { extension: "jpg", kind: "image" },
-  "image/png": { extension: "png", kind: "image" },
-  "image/webp": { extension: "webp", kind: "image" },
-
-  "video/mp4": { extension: "mp4", kind: "video" },
-  "video/webm": { extension: "webm", kind: "video" },
-  "video/quicktime": { extension: "mov", kind: "video" },
+const ALLOWED_FILES = {
+  "image/jpeg": {
+    kind: "image",
+    extension: "jpg",
+  },
+  "image/png": {
+    kind: "image",
+    extension: "png",
+  },
+  "image/webp": {
+    kind: "image",
+    extension: "webp",
+  },
+  "video/mp4": {
+    kind: "video",
+    extension: "mp4",
+  },
+  "video/webm": {
+    kind: "video",
+    extension: "webm",
+  },
+  "video/quicktime": {
+    kind: "video",
+    extension: "mov",
+  },
 };
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
@@ -30,80 +47,100 @@ function jsonResponse(data, status = 200) {
 export default async function handler(request) {
   if (request.method !== "POST") {
     return jsonResponse(
-      { success: false, error: "Method not allowed" },
+      {
+        success: false,
+        error: "Method not allowed. Use POST.",
+      },
       405
     );
   }
 
   try {
     const formData = await request.formData();
-    const file = formData.get("file");
 
-    if (!file || typeof file === "string") {
+    // Accept either "file" or "media" as the multipart field name.
+    const file = formData.get("file") || formData.get("media");
+
+    if (!file || typeof file.arrayBuffer !== "function") {
       return jsonResponse(
-        { success: false, error: "No file selected" },
+        {
+          success: false,
+          error: "No valid file was received.",
+        },
         400
       );
     }
 
-    const fileConfig = ALLOWED_TYPES[file.type];
+    if (!file.size || file.size <= 0) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "The uploaded file is empty.",
+        },
+        400
+      );
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "File size cannot exceed 4 MB.",
+        },
+        413
+      );
+    }
+
+    const fileConfig = ALLOWED_FILES[file.type];
 
     if (!fileConfig) {
       return jsonResponse(
         {
           success: false,
           error:
-            "Only JPG, PNG, WebP, MP4, WebM and MOV files are allowed",
+            "Unsupported file type. Upload JPG, PNG, WEBP, MP4, WEBM or MOV files.",
         },
-        400
+        415
       );
     }
 
-    const isVideo = fileConfig.kind === "video";
+    const folder =
+      fileConfig.kind === "video" ? "videos" : "images";
 
-    const maxSize = isVideo
-      ? MAX_VIDEO_SIZE
-      : MAX_IMAGE_SIZE;
+    const key = `${folder}/${randomUUID()}.${fileConfig.extension}`;
 
-    if (file.size === 0 || file.size > maxSize) {
-      return jsonResponse(
-        {
-          success: false,
-          error: isVideo
-            ? "Video must be smaller than 4 MB"
-            : "Photo must be smaller than 4 MB",
-        },
-        400
-      );
-    }
+    const store = getStore({
+      name: STORE_NAME,
+      consistency: "strong",
+    });
 
-    const folder = isVideo ? "videos" : "images";
+    const fileBlob = new Blob([await file.arrayBuffer()], {
+      type: file.type,
+    });
 
-    const key =
-      `${folder}/${crypto.randomUUID()}.` +
-      fileConfig.extension;
-
-    const store = getStore(STORE_NAME);
-
-    await store.set(key, file, {
+    await store.set(key, fileBlob, {
       metadata: {
         contentType: file.type,
         mediaType: fileConfig.kind,
+        originalFilename: file.name || "",
         uploadedAt: new Date().toISOString(),
       },
     });
 
     const origin = new URL(request.url).origin;
 
-    const url =
-      `${origin}/.netlify/functions/media` +
-      `?key=${encodeURIComponent(key)}`;
+    const mediaUrl = new URL(
+      "/.netlify/functions/media",
+      origin
+    );
+
+    mediaUrl.searchParams.set("key", key);
 
     return jsonResponse({
       success: true,
       key,
-      url,
-      filename: file.name,
+      url: mediaUrl.toString(),
+      filename: file.name || `${randomUUID()}.${fileConfig.extension}`,
       contentType: file.type,
       mediaType: fileConfig.kind,
       size: file.size,
@@ -114,7 +151,7 @@ export default async function handler(request) {
     return jsonResponse(
       {
         success: false,
-        error: "Media upload failed. Check Netlify logs.",
+        error: "Media upload failed. Check Netlify function logs.",
       },
       500
     );
