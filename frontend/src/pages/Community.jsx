@@ -42,6 +42,46 @@ const PARTNER_MENU_ENDPOINT = (
   "/partner/public-menus/"
 );
 
+const handleCreatePost = async () => {
+  try {
+    let videoUrl = "";
+
+    // 1. Upload video to Netlify
+    if (selectedFile && selectedFile.type.startsWith("video/")) {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      const response = await fetch(
+        "/.netlify/functions/media-upload",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Video upload failed");
+      }
+
+      videoUrl = result.url;
+    }
+
+    // 2. Include videoUrl when creating the post.
+    // Adapt this payload to your existing API structure.
+    const postData = {
+      content: postContent,
+      video: videoUrl,
+    };
+
+    // Your existing post creation API call goes here.
+  } catch (error) {
+    console.error("Post creation failed:", error);
+    alert(error.message);
+  }
+};
+
 function partnerText(value) {
   return Array.isArray(value) ? value.join(", ") : String(value ?? "").trim();
 }
