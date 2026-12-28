@@ -1658,27 +1658,21 @@ class PublicPartnerMenusView(APIView):
         
 
 
-from rest_framework import generics, permissions
+
 from django.db.models import Q
+from rest_framework import generics, permissions
 
 from .models import Restaurant
 from .restaurant_serializers import RestaurantPartnerSerializer
 
 
 class DiscoverPartnerRestaurantsView(generics.ListAPIView):
-    """
-    Public API for finding active FoodKindl partner restaurants.
-    """
-
     serializer_class = RestaurantPartnerSerializer
     permission_classes = [permissions.AllowAny]
 
-    pagination_class = None
-
     def get_queryset(self):
         queryset = (
-            Restaurant.objects
-            .filter(
+            Restaurant.objects.filter(
                 is_foodkindl_partner=True,
                 is_active=True,
             )
@@ -1686,17 +1680,34 @@ class DiscoverPartnerRestaurantsView(generics.ListAPIView):
             .order_by("-created_at")
         )
 
-        search = self.request.query_params.get(
-            "search", ""
-        ).strip()
+        search = self.request.query_params.get("search", "").strip()
+        locality = self.request.query_params.get("locality", "").strip()
+        city = self.request.query_params.get("city", "").strip()
+        pincode = self.request.query_params.get("pincode", "").strip()
 
+        # Exact PIN-code filtering
+        if pincode:
+            queryset = queryset.filter(pincode=pincode)
+
+        # Locality filtering
+        if locality:
+            queryset = queryset.filter(
+                locality__icontains=locality
+            )
+
+        # City filtering
+        if city:
+            queryset = queryset.filter(
+                city__icontains=city
+            )
+
+        # Restaurant name search
         if search:
             queryset = queryset.filter(
                 Q(name__icontains=search)
-                | Q(cuisine__icontains=search)
-                | Q(city__icontains=search)
                 | Q(locality__icontains=search)
+                | Q(city__icontains=search)
+                | Q(pincode__icontains=search)
             )
 
-        return queryset
-
+        return queryset.distinct()

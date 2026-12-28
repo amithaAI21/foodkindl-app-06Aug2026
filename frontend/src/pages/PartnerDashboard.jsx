@@ -619,6 +619,9 @@ export default function PartnerDashboard() {
         validateRestaurantBasics(restaurantForm);
         if (locationPending) throw new Error("Please wait while FoodKindl finds the location.");
         if (locationError) throw new Error("Check your restaurant location before saving. " + locationError);
+        if (!validRestaurantCoordinates(expectedLocation)) {
+          throw new Error("FoodKindl has not found a valid map location yet. Check the address, locality and city, then wait for the location lookup to finish.");
+        }
       }
 
       const payload = settingsOnly ? {
@@ -637,6 +640,9 @@ export default function PartnerDashboard() {
         locality: restaurantForm.locality?.trim() || "",
         city: restaurantForm.city?.trim() || "",
         pincode: restaurantForm.pincode?.trim() || "",
+        // Persist the coordinates returned by the location-preview endpoint.
+        latitude: Number(expectedLocation.latitude),
+        longitude: Number(expectedLocation.longitude),
         price_range: restaurantForm.price_range || "",
         average_cost_for_two: optionalRestaurantNumber(restaurantForm.average_cost_for_two, "Average cost for two"),
         opening_time: parseRestaurantTime(restaurantForm.opening_time, "Opening time"),
@@ -711,9 +717,8 @@ export default function PartnerDashboard() {
         // message if the returned coordinates contradict the preview.
         setActiveTab("restaurant");
         const locationMatches = validRestaurantCoordinates(saved) &&
-          (!expectedLocation ||
-            (Math.abs(Number(saved.latitude) - Number(expectedLocation.latitude)) < 0.000001 &&
-             Math.abs(Number(saved.longitude) - Number(expectedLocation.longitude)) < 0.000001));
+          Math.abs(Number(saved.latitude) - Number(expectedLocation.latitude)) < 0.000001 &&
+          Math.abs(Number(saved.longitude) - Number(expectedLocation.longitude)) < 0.000001;
         if (!locationMatches) {
           setError("Restaurant details were saved, but the location was not confirmed by the server. Check the location API and save again.");
           return;

@@ -80,6 +80,12 @@ ALLOWED_HOSTS = get_env_list(
 
 )
 
+import os
+
+GOOGLE_MAPS_API_KEY = os.getenv(
+    "GOOGLE_MAPS_API_KEY",
+    ""
+)
 # FAST2SMS
 
 FAST2SMS_API_KEY = os.environ.get(
@@ -92,11 +98,24 @@ FAST2SMS_API_KEY = os.environ.get(
 
 # MAP / PLACES SERVICES
 
-GOOGLE_MAPS_API_KEY = config("GOOGLE_MAPS_API_KEY", default="").strip()
+# ============================================================
+# GOOGLE MAPS SERVICES — FOODKINDL
+# ============================================================
 
-GEOAPIFY_API_KEY = config("GEOAPIFY_API_KEY", default="")
+GOOGLE_MAPS_API_KEY = os.environ.get(
+    "GOOGLE_MAPS_API_KEY",
+    "",
+).strip()
 
-ORS_API_KEY = os.environ.get("ORS_API_KEY", "").strip()
+GOOGLE_PLACES_API_KEY = os.environ.get(
+    "GOOGLE_PLACES_API_KEY",
+    "",
+).strip()
+
+GOOGLE_ROUTES_API_KEY = os.environ.get(
+    "GOOGLE_ROUTES_API_KEY",
+    "",
+).strip()
 
 FOODKINDL_HTTP_USER_AGENT = (
 

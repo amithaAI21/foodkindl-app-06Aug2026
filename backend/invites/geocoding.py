@@ -1,1129 +1,1085 @@
+
+"""Resolve FoodKindl partner coordinates using Google Geocoding API only.
+
+Reject unrelated city, locality, state and PIN-code matches.
+No ORS, HEIGIT or Pelias dependencies.
+"""
+
+import hashlib
+import json
 import logging
+import math
+import re
+import unicodedata
 
 import requests
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
-
-
-# ============================================================
-# LOGGER
-# ============================================================
 
 logger = logging.getLogger(__name__)
 
-
 # ============================================================
-# OPENROUTESERVICE
+# GOOGLE GEOCODING CONFIGURATION
 # ============================================================
 
-ORS_GEOCODE_SEARCH_URL = (
-    "https://api.heigit.org/pelias/v1/search"
+GOOGLE_GEOCODE_URL = (
+    "https://maps.googleapis.com/maps/api/geocode/json"
 )
 
-ORS_GEOCODE_AUTOCOMPLETE_URL = (
-    "https://api.heigit.org/pelias/v1/autocomplete"
-)
-
-
-DEFAULT_COUNTRY = "IND"
-
+DEFAULT_COUNTRY = "IN"
 DEFAULT_TIMEOUT = 12
+DEFAULT_RESULT_SIZE = 10
+CACHE_SECONDS = 120
 
+LOCATION_FIELDS = (
+    "name",
+    "address",
+    "locality",
+    "city",
+    "pincode",
+)
 
-# Bengaluru is only used as a weak search bias.
-# It does NOT restrict searches to Bengaluru.
-DEFAULT_FOCUS_LAT = 12.9716
-DEFAULT_FOCUS_LON = 77.5946
-
+FIELD_LIMITS = {
+    "name": 220,
+    "address": 1000,
+    "locality": 180,
+    "city": 120,
+    "pincode": 12,
+}
 
 # ============================================================
-# SETTINGS
+# GOOGLE RESULT TYPES
 # ============================================================
 
-def _get_ors_api_key():
-    """
-    Return the OpenRouteService API key configured in Django.
-    """
+AREA_LAYERS = {
+    "neighborhood",
+    "neighbourhood",
+    "sublocality",
+    "sublocality_level_1",
+    "sublocality_level_2",
+    "locality",
+    "postal_town",
+}
 
-    api_key = getattr(
-        settings,
-        "ORS_API_KEY",
-        "",
+PRECISE_LAYERS = {
+    "street_address",
+    "premise",
+    "subpremise",
+    "establishment",
+    "point_of_interest",
+    "route",
+}
+
+INVALID_AREA_LAYERS = {
+    "region",
+    "country",
+    "macroregion",
+    "macrocounty",
+    "county",
+    "administrative_area_level_1",
+    "administrative_area_level_2",
+    "administrative_area_level_3",
+}
+
+# ============================================================
+# CITY NORMALIZATION
+# ============================================================
+
+CITY_ALIASES = {
+    "bengaluru": {
+        "bengaluru",
+        "bangalore",
+        "bengaluru urban",
+        "bangalore urban",
+    },
+}
+
+CITY_STATE_MAP = {
+    "bengaluru": "Karnataka",
+    "bangalore": "Karnataka",
+}
+
+# ============================================================
+# EXCEPTIONS
+# ============================================================
+
+class RestaurantLocationUnavailable(ValidationError):
+    """The Google location provider could not be reached."""
+
+class AmbiguousRestaurantLocation(ValidationError):
+    """Multiple geographically distinct candidates remain."""
+
+# ============================================================
+# TEXT NORMALIZATION
+# ============================================================
+
+def normalize(value):
+    text = unicodedata.normalize(
+        "NFKC",
+        str(value or ""),
+    ).casefold()
+
+    text = re.sub(r"[^\w]+", " ", text).strip()
+    text = text.replace("_", " ")
+
+    # City aliases.
+    text = re.sub(
+        r"\bbangalore\b",
+        "bengaluru",
+        text,
     )
 
-    api_key = str(
-        api_key or ""
-    ).strip()
+    # Locality spelling aliases.
+    text = re.sub(
+        r"\byeswanthpur\b",
+        "yeshwanthpur",
+        text,
+    )
 
-    if not api_key:
+    return re.sub(r"\s+", " ", text).strip()
+
+def contains(text, query):
+    query = normalize(query)
+
+    return bool(query) and (
+        f" {query} " in f" {normalize(text)} "
+    )
+
+def valid_coordinates(latitude, longitude):
+    try:
+        lat = float(latitude)
+        lon = float(longitude)
+
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+    return (
+        math.isfinite(lat)
+        and math.isfinite(lon)
+        and -90 <= lat <= 90
+        and -180 <= lon <= 180
+        and (lat, lon) != (0, 0)
+    )
+
+def clean_location(values):
+    cleaned = {}
+
+    for field, limit in FIELD_LIMITS.items():
+
+        value = str(values.get(field) or "").strip()
+
+        if len(value) > limit:
+            raise ValidationError(
+                f"{field.capitalize()} is too long for location lookup."
+            )
+
+        cleaned[field] = value
+
+    pin = cleaned["pincode"]
+
+    if pin and not re.fullmatch(r"\d{6}", pin):
         raise ValidationError(
-            "ORS_API_KEY is not configured."
+            "Enter a valid 6-digit Indian PIN code."
         )
 
-    return api_key
+    return cleaned
 
-
-# ============================================================
-# TEXT HELPERS
-# ============================================================
-
-def _clean_text(value):
-    """
-    Safely convert a value to stripped text.
-    """
-
-    if value is None:
-        return ""
-
-    return str(
-        value
-    ).strip()
-
-
-def _build_location_text(
-    *,
-    name="",
-    address="",
-    locality="",
-    city="",
-    pincode="",
-    country="India",
-):
-    """
-    Create one sensible geocoding query.
-
-    Duplicate pieces are removed while preserving order.
-    """
-
-    values = [
-        name,
-        address,
-        locality,
-        city,
-        pincode,
-        country,
-    ]
-
-    cleaned = []
-
+def _query(*parts):
+    result = []
     seen = set()
 
-    for value in values:
+    for part in parts:
 
-        text = _clean_text(
-            value
+        key = normalize(part)
+
+        if key and key not in seen:
+            result.append(str(part).strip())
+            seen.add(key)
+
+    return ", ".join(result)
+
+def _label(row):
+    return " ".join(
+        str(row.get(key) or "")
+        for key in (
+            "name",
+            "display_name",
+            "locality",
+            "city",
+            "state",
+            "postcode",
         )
+    )
 
-        if not text:
+# ============================================================
+# GOOGLE ADDRESS COMPONENT HELPERS
+# ============================================================
+
+def _component_map(components):
+    result = {}
+
+    for component in components or []:
+
+        if not isinstance(component, dict):
             continue
 
-        key = text.lower()
+        for component_type in component.get("types", []):
 
-        if key in seen:
-            continue
+            result[component_type] = {
+                "long": component.get("long_name", ""),
+                "short": component.get("short_name", ""),
+            }
 
-        seen.add(
-            key
-        )
+    return result
 
-        cleaned.append(
-            text
-        )
+def _component_value(components, *types):
 
-    return ", ".join(
-        cleaned
-    )
+    for component_type in types:
 
+        component = components.get(component_type)
 
-# ============================================================
-# COORDINATE HELPERS
-# ============================================================
+        if component:
 
-def _valid_latitude(value):
+            return (
+                component.get("long")
+                or component.get("short")
+                or ""
+            )
 
-    try:
-        value = float(
-            value
-        )
+    return ""
 
-    except (
-        TypeError,
-        ValueError,
-    ):
-        return None
+def _google_layer(types):
+    types = set(types or [])
 
-    if not (
-        -90 <= value <= 90
-    ):
-        return None
-
-    return value
-
-
-def _valid_longitude(value):
-
-    try:
-        value = float(
-            value
-        )
-
-    except (
-        TypeError,
-        ValueError,
-    ):
-        return None
-
-    if not (
-        -180 <= value <= 180
-    ):
-        return None
-
-    return value
-
-
-# ============================================================
-# PARSE ORS FEATURE
-# ============================================================
-
-def _parse_feature(
-    feature,
-    fallback_name="",
-):
-    """
-    Convert one ORS GeoJSON feature into FoodKindl's
-    common location format.
-    """
-
-    if not isinstance(
-        feature,
-        dict,
-    ):
-        return None
-
-
-    geometry = (
-        feature.get(
-            "geometry"
-        )
-        or {}
-    )
-
-
-    properties = (
-        feature.get(
-            "properties"
-        )
-        or {}
-    )
-
-
-    coordinates = (
-        geometry.get(
-            "coordinates"
-        )
-        or []
-    )
-
-
-    if len(
-        coordinates
-    ) < 2:
-
-        return None
-
-
-    longitude = (
-        _valid_longitude(
-            coordinates[0]
-        )
-    )
-
-
-    latitude = (
-        _valid_latitude(
-            coordinates[1]
-        )
-    )
-
-
-    if (
-        latitude is None
-        or longitude is None
+    for layer in (
+        "street_address",
+        "subpremise",
+        "premise",
+        "establishment",
+        "point_of_interest",
+        "route",
     ):
 
-        return None
+        if layer in types:
+            return layer
 
+    for layer in (
+        "neighborhood",
+        "sublocality_level_1",
+        "sublocality_level_2",
+        "sublocality",
+        "postal_town",
+        "locality",
+    ):
 
-    name = (
-        _clean_text(
-            properties.get(
-                "name"
-            )
-        )
-        or
-        _clean_text(
-            fallback_name
-        )
-    )
+        if layer in types:
+            return layer
 
+    for layer in (
+        "administrative_area_level_3",
+        "administrative_area_level_2",
+        "administrative_area_level_1",
+        "country",
+    ):
 
-    display_name = (
-        _clean_text(
-            properties.get(
-                "label"
-            )
-        )
-        or
-        name
-    )
+        if layer in types:
+            return layer
 
-
-    locality = (
-        _clean_text(
-            properties.get(
-                "locality"
-            )
-        )
-        or
-        _clean_text(
-            properties.get(
-                "neighbourhood"
-            )
-        )
-        or
-        _clean_text(
-            properties.get(
-                "borough"
-            )
-        )
-    )
-
-
-    city = (
-        _clean_text(
-            properties.get(
-                "localadmin"
-            )
-        )
-        or
-        _clean_text(
-            properties.get(
-                "county"
-            )
-        )
-    )
-
-
-    state_name = (
-        _clean_text(
-            properties.get(
-                "region"
-            )
-        )
-    )
-
-
-    country = (
-        _clean_text(
-            properties.get(
-                "country"
-            )
-        )
-    )
-
-
-    postcode = (
-        _clean_text(
-            properties.get(
-                "postalcode"
-            )
-        )
-    )
-
-
-    return {
-
-        "id": (
-            properties.get(
-                "id"
-            )
-            or
-            properties.get(
-                "gid"
-            )
-            or
-            f"{latitude}-{longitude}"
-        ),
-
-        "name":
-            name,
-
-        "display_name":
-            display_name,
-
-        "locality":
-            locality,
-
-        "city":
-            city,
-
-        "state":
-            state_name,
-
-        "country":
-            country,
-
-        "postcode":
-            postcode,
-
-        "latitude":
-            latitude,
-
-        "longitude":
-            longitude,
-
-        "layer":
-            _clean_text(
-                properties.get(
-                    "layer"
-                )
-            ),
-
-        "confidence":
-            properties.get(
-                "confidence"
-            ),
-
-    }
-
+    return "unknown"
 
 # ============================================================
-# ORS REQUEST
+# GOOGLE GEOCODING REQUEST
 # ============================================================
 
-def _request_ors_geocode(
-    search_text,
-    *,
-    size=1,
+def _request_google_geocode(
+    query,
+    size=DEFAULT_RESULT_SIZE,
     use_focus=False,
 ):
     """
-    Search OpenRouteService and return parsed locations.
+    Search using Google Geocoding API.
+
+    Converts Google's results into the normalized dictionaries
+    expected by the FoodKindl location validation functions.
     """
 
-    search_text = _clean_text(
-        search_text
-    )
+    query = str(query or "").strip()
 
-
-    if not search_text:
-
+    if not query:
         return []
 
-
-    api_key = (
-        _get_ors_api_key()
+    api_key = getattr(
+        settings,
+        "GOOGLE_MAPS_API_KEY",
+        "",
     )
 
+    if not api_key:
+        raise RestaurantLocationUnavailable(
+            "Google Maps API key is missing. "
+            "Configure GOOGLE_MAPS_API_KEY in Django settings."
+        )
 
     params = {
-
-        "api_key":
-            api_key,
-
-        "text":
-            search_text,
-
-        "size":
-            max(
-                1,
-                min(
-                    int(
-                        size or 1
-                    ),
-                    10,
-                ),
-            ),
-
-        "boundary.country":
-            DEFAULT_COUNTRY,
-
+        "address": query,
+        "key": api_key,
+        "components": f"country:{DEFAULT_COUNTRY}",
+        "region": DEFAULT_COUNTRY,
+        "language": "en",
     }
 
-
-    # --------------------------------------------------------
-    # IMPORTANT
-    #
-    # This is only a bias toward Bengaluru.
-    #
-    # boundary.country=IND still allows locations anywhere
-    # in India, which is important for Food Walk journeys
-    # such as Bengaluru -> Rameswaram.
-    # --------------------------------------------------------
-
-    if use_focus:
-
-        params[
-            "focus.point.lat"
-        ] = DEFAULT_FOCUS_LAT
-
-        params[
-            "focus.point.lon"
-        ] = DEFAULT_FOCUS_LON
-
-
-    logger.info(
-        "ORS geocoding search: %s",
-        search_text,
-    )
-
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": getattr(
+            settings,
+            "FOODKINDL_HTTP_USER_AGENT",
+            "FoodKindl/1.0",
+        ),
+    }
 
     try:
 
         response = requests.get(
-
-            ORS_GEOCODE_SEARCH_URL,
-
+            GOOGLE_GEOCODE_URL,
             params=params,
-
+            headers=headers,
             timeout=DEFAULT_TIMEOUT,
-
         )
 
+        response.raise_for_status()
 
-    except requests.Timeout as exc:
-
-        logger.warning(
-            "ORS geocoding timeout: %s",
-            search_text,
-        )
-
-        raise ValidationError(
-            "Location search timed out. "
-            "Please try again."
-        ) from exc
-
-
-    except requests.ConnectionError as exc:
-
-        logger.exception(
-            "Could not connect to ORS."
-        )
-
-        raise ValidationError(
-            "FoodKindl could not connect "
-            "to the location service."
-        ) from exc
-
+        data = response.json()
 
     except requests.RequestException as exc:
 
         logger.exception(
-            "ORS request error."
+            "Google Geocoding request failed."
         )
 
-        raise ValidationError(
-            "Location search failed."
+        raise RestaurantLocationUnavailable(
+            "Google location service unavailable. "
+            "Try again shortly."
         ) from exc
 
+    except (ValueError, TypeError) as exc:
 
-    logger.info(
-        "ORS geocoding status: %s",
-        response.status_code,
-    )
-
-
-    if response.status_code in (
-        401,
-        403,
-    ):
-
-        raise ValidationError(
-            "OpenRouteService rejected "
-            "the API key."
+        logger.exception(
+            "Invalid Google Geocoding response."
         )
 
+        raise RestaurantLocationUnavailable(
+            "Invalid response from Google location service."
+        ) from exc
 
-    if response.status_code == 429:
-
-        raise ValidationError(
-            "The location service is temporarily "
-            "receiving too many requests. "
-            "Please try again shortly."
+    if not isinstance(data, dict):
+        raise RestaurantLocationUnavailable(
+            "Invalid Google Geocoding response."
         )
 
+    status = data.get("status")
 
-    if not response.ok:
+    if status == "ZERO_RESULTS":
+        return []
 
-        body = (
-            response.text
-            or ""
-        ).strip()
-
-        if len(
-            body
-        ) > 300:
-
-            body = (
-                body[:300]
-                + "..."
-            )
-
+    if status != "OK":
 
         logger.error(
-            "ORS geocoding failed. "
-            "Status=%s Body=%s",
-            response.status_code,
-            body,
+            "Google Geocoding error. Status=%s, message=%s",
+            status,
+            data.get("error_message", ""),
         )
 
-
-        raise ValidationError(
-            "The location service could not "
-            "complete this search."
+        raise RestaurantLocationUnavailable(
+            f"Google Geocoding error: {status}. "
+            "Check API key, billing, API restrictions and quota."
         )
 
+    google_results = data.get("results", [])
 
-    try:
-
-        data = (
-            response.json()
-            or {}
-        )
-
-
-    except ValueError as exc:
-
-        raise ValidationError(
-            "The location service returned "
-            "an invalid response."
-        ) from exc
-
-
-    features = (
-        data.get(
-            "features"
-        )
-        or []
-    )
-
+    if not isinstance(google_results, list):
+        return []
 
     results = []
 
+    for item in google_results[:max(1, min(int(size), 20))]:
 
-    for feature in features:
+        if not isinstance(item, dict):
+            continue
 
-        parsed = (
-            _parse_feature(
-                feature,
-                fallback_name=
-                    search_text,
-            )
+        geometry = item.get("geometry") or {}
+        location = geometry.get("location") or {}
+
+        latitude = location.get("lat")
+        longitude = location.get("lng")
+
+        if not valid_coordinates(latitude, longitude):
+            continue
+
+        components = _component_map(
+            item.get("address_components", [])
         )
 
+        types = item.get("types", [])
 
-        if parsed:
+        locality = _component_value(
+            components,
+            "neighborhood",
+            "neighbourhood",
+            "sublocality_level_1",
+            "sublocality_level_2",
+            "sublocality",
+            "locality",
+        )
 
-            results.append(
-                parsed
-            )
+        city = _component_value(
+            components,
+            "locality",
+            "postal_town",
+            "administrative_area_level_2",
+        )
 
+        state = _component_value(
+            components,
+            "administrative_area_level_1",
+        )
+
+        country = _component_value(
+            components,
+            "country",
+        )
+
+        postcode = _component_value(
+            components,
+            "postal_code",
+        )
+
+        results.append({
+            "id": str(item.get("place_id") or ""),
+            "name": str(item.get("name") or ""),
+            "display_name": str(
+                item.get("formatted_address") or ""
+            ),
+            "locality": str(locality),
+            "city": str(city),
+            "state": str(state),
+            "country": str(country),
+            "postcode": str(postcode),
+            "latitude": float(latitude),
+            "longitude": float(longitude),
+            "layer": _google_layer(types),
+            "types": types,
+            "confidence": 1.0,
+        })
 
     return results
 
-
 # ============================================================
-# GENERIC PLACE GEOCODING
-#
-# Used by Food Walk:
-#
-# geocode_place("Nagasandra")
-# geocode_place("Majestic Bengaluru")
-# geocode_place("Rameswaram")
+# POSTCODE VALIDATION
 # ============================================================
 
-def geocode_place(
-    place,
-    *,
-    city="",
-    state="",
-    country="India",
-):
-    """
-    Geocode an arbitrary place used by Food Walk.
+def _postal_evidence(row, pin):
 
-    Accepts:
-        geocode_place("Nagasandra")
-        geocode_place("Majestic, Bengaluru")
-        geocode_place(
-            "Nagasandra",
-            city="Bengaluru"
+    if not pin:
+        return 0
+
+    expected = normalize(pin)
+    reported = normalize(row.get("postcode"))
+
+    if reported:
+        return 2 if reported == expected else -1
+
+    label_pins = set(
+        re.findall(
+            r"(?<!\d)\d{6}(?!\d)",
+            str(row.get("display_name") or ""),
         )
-
-    Returns:
-        {
-            latitude,
-            longitude,
-            display_name,
-            ...
-        }
-
-    Raises ValidationError if the place cannot be found.
-    """
-
-    place = _clean_text(
-        place
     )
 
+    if label_pins:
+        return 1 if expected in label_pins else -1
 
-    if not place:
+    return 0
 
-        raise ValidationError(
-            "Please enter a location."
-        )
+# ============================================================
+# CITY VALIDATION
+# ============================================================
 
+def _city_matches(row, city, pin=None):
 
-    search_parts = [
-        place,
-        city,
-        state,
-        country,
+    requested = normalize(city)
+
+    if not requested:
+        return True
+
+    aliases = CITY_ALIASES.get(
+        requested,
+        {requested},
+    )
+
+    aliases = {
+        normalize(alias)
+        for alias in aliases
+    }
+
+    reported = normalize(row.get("city"))
+
+    parts = [
+        normalize(part)
+        for part in str(
+            row.get("display_name") or ""
+        ).split(",")
     ]
 
+    rural_names = {
+        f"{alias} rural"
+        for alias in aliases
+    }
 
-    search_text = ", ".join(
+    if (
+        any(part in rural_names for part in parts)
+        and not any(part in aliases for part in parts)
+    ):
+        return False
 
-        _clean_text(
-            value
+    if reported in aliases:
+        return True
+
+    if any(part in aliases for part in parts):
+        return True
+
+    return False
+
+# ============================================================
+# LOCALITY VALIDATION
+# ============================================================
+
+def _locality_matches(row, locality):
+
+    requested = normalize(locality)
+
+    if not requested:
+        return True
+
+    candidates = [
+        row.get("locality", ""),
+        row.get("name", ""),
+        row.get("display_name", ""),
+    ]
+
+    for candidate in candidates:
+
+        normalized = normalize(candidate)
+
+        if (
+            normalized == requested
+            or contains(normalized, requested)
+        ):
+            return True
+
+    return False
+
+# ============================================================
+# LOCALITY AND CITY MATCHING
+# ============================================================
+
+def _matches(row, values):
+
+    if not valid_coordinates(
+        row.get("latitude"),
+        row.get("longitude"),
+    ):
+        return False
+
+    country = normalize(row.get("country"))
+
+    if country and country not in {
+        "india",
+        "ind",
+        "in",
+    }:
+        return False
+
+    layer = normalize(row.get("layer"))
+
+    if layer in INVALID_AREA_LAYERS:
+        return False
+
+    locality = values["locality"]
+    city = values["city"]
+    pin = values["pincode"]
+
+    if _postal_evidence(row, pin) < 0:
+        return False
+
+    if locality and not _locality_matches(row, locality):
+        return False
+
+    if city and not _city_matches(row, city, pin):
+        return False
+
+    return True
+
+# ============================================================
+# RESULT PRECISION
+# ============================================================
+
+def _precision(row, values):
+
+    # IMPORTANT: Do not use normalize() for layer names.
+    # normalize() replaces underscores with spaces.
+    layer = str(row.get("layer") or "").strip().casefold()
+
+    label = _label(row)
+
+    name = normalize(row.get("name"))
+    restaurant_name = normalize(values["name"])
+    address = normalize(values["address"])
+
+    if layer in INVALID_AREA_LAYERS:
+        return None
+
+    # Exact restaurant name or address.
+    if layer in PRECISE_LAYERS:
+
+        exact_name = (
+            bool(restaurant_name)
+            and name == restaurant_name
         )
 
-        for value
-        in search_parts
-
-        if _clean_text(
-            value
+        exact_address = (
+            bool(address)
+            and contains(label, address)
         )
 
+        if exact_name or exact_address:
+            return "address"
+
+    # Approximate locality result.
+    if (
+        values["locality"]
+        and layer in AREA_LAYERS
+        and _locality_matches(row, values["locality"])
+    ):
+
+        pin = values["pincode"]
+
+        if pin and _postal_evidence(row, pin) < 0:
+            return None
+
+        return "locality"
+
+    return None
+
+
+# ============================================================
+# DISTANCE CALCULATION
+# ============================================================
+
+def _distance_km(a, b):
+
+    lat1 = math.radians(float(a["latitude"]))
+    lon1 = math.radians(float(a["longitude"]))
+
+    lat2 = math.radians(float(b["latitude"]))
+    lon2 = math.radians(float(b["longitude"]))
+
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1)
+        * math.cos(lat2)
+        * math.sin((lon2 - lon1) / 2) ** 2
     )
 
-
-    # --------------------------------------------------------
-    # First search:
-    # complete text.
-    # --------------------------------------------------------
-
-    results = (
-        _request_ors_geocode(
-            search_text,
-            size=3,
-            use_focus=True,
-        )
+    return 12742 * math.asin(
+        min(1, math.sqrt(max(0, h)))
     )
 
+# ============================================================
+# CANDIDATE SELECTION
+# ============================================================
 
-    if results:
+def _choose(rows, values, precision):
 
-        return results[0]
+    candidates = [
+        row
+        for row in rows
+        if (
+            _matches(row, values)
+            and _precision(row, values) == precision
+        )
+    ]
 
+    if not candidates:
+        return None
 
-    # --------------------------------------------------------
-    # Fallback:
-    # Do not force supplied city/state if ORS could not find
-    # the complete search.
-    #
-    # Useful for long-distance Food Walk destinations.
-    # --------------------------------------------------------
+    if precision == "locality":
 
-    if search_text.lower() != place.lower():
+        exact = [
+            row
+            for row in candidates
+            if normalize(row.get("name"))
+            == normalize(values["locality"])
+        ]
 
-        results = (
-            _request_ors_geocode(
-                f"{place}, India",
-                size=3,
+        if exact:
+            candidates = exact
+
+    best_pin = max(
+        _postal_evidence(row, values["pincode"])
+        for row in candidates
+    )
+
+    if best_pin > 0:
+
+        candidates = [
+            row
+            for row in candidates
+            if _postal_evidence(
+                row,
+                values["pincode"],
+            ) == best_pin
+        ]
+
+    reference = candidates[0]
+
+    if any(
+        _distance_km(reference, other) > 5
+        for other in candidates[1:]
+    ):
+        raise AmbiguousRestaurantLocation(
+            "Several locations match. Add or correct "
+            "the city, PIN code and street address."
+        )
+
+    return reference
+
+# ============================================================
+# RESPONSE FORMAT
+# ============================================================
+
+def _result(row, precision):
+
+    return {
+        "latitude": float(row["latitude"]),
+        "longitude": float(row["longitude"]),
+        "display_name": str(
+            row.get("display_name")
+            or row.get("name")
+            or ""
+        ),
+        "precision": precision,
+        "approximate": precision == "locality",
+    }
+
+# ============================================================
+# SEARCH QUERY BUILDER
+# ============================================================
+
+def _build_search_queries(values):
+
+    name = values["name"]
+    address = values["address"]
+    locality = values["locality"]
+    city = values["city"]
+    pin = values["pincode"]
+
+    queries = []
+
+    # 1. Complete street address.
+    if address:
+
+        queries.append((
+            _query(
+                address,
+                locality,
+                city,
+                pin,
+                "India",
+            ),
+            "address",
+        ))
+
+    # 2. Restaurant name + locality.
+    if name and locality:
+
+        queries.append((
+            _query(
+                name,
+                locality,
+                city,
+                pin,
+                "India",
+            ),
+            "address",
+        ))
+
+    # 3. Locality + city + PIN.
+    if locality:
+
+        queries.append((
+            _query(
+                locality,
+                city,
+                pin,
+                "India",
+            ),
+            "locality",
+        ))
+
+        # 4. Locality + city.
+        queries.append((
+            _query(
+                locality,
+                city,
+                "India",
+            ),
+            "locality",
+        ))
+
+        # 5. Locality + state.
+        state = CITY_STATE_MAP.get(
+            normalize(city)
+        )
+
+        if state:
+
+            queries.append((
+                _query(
+                    locality,
+                    state,
+                    "India",
+                ),
+                "locality",
+            ))
+
+    return queries
+
+# ============================================================
+# MAIN LOCATION RESOLVER
+# ============================================================
+
+def resolve_restaurant_location(**raw):
+    """
+    Resolve FoodKindl restaurant coordinates using Google only.
+
+    Priority:
+    1. Exact street address.
+    2. Restaurant name + locality.
+    3. Locality + city + PIN.
+    4. Locality + city.
+    5. Locality + state.
+
+    Reject unrelated city and state-level results.
+    """
+
+    values = clean_location(raw)
+
+    address = values["address"]
+    locality = values["locality"]
+
+    if len(locality) < 3 and len(address) < 5:
+
+        raise ValidationError(
+            "Enter a locality or the restaurant's street address."
+        )
+
+    # New cache namespace prevents old Pelias results
+    # from being reused.
+    key = (
+        "fk-restaurant-location-google-v1:"
+        + hashlib.sha256(
+            json.dumps(
+                values,
+                sort_keys=True,
+                ensure_ascii=False,
+            ).encode("utf-8")
+        ).hexdigest()
+    )
+
+    cached = cache.get(key)
+
+    if cached is not None:
+        return cached
+
+    queries = _build_search_queries(values)
+
+    seen = set()
+    received = False
+    ambiguous = None
+
+    for search_text, precision in queries:
+
+        marker = (
+            normalize(search_text),
+            precision,
+        )
+
+        if marker in seen:
+            continue
+
+        seen.add(marker)
+
+        try:
+
+            rows = _request_google_geocode(
+                search_text,
+                size=DEFAULT_RESULT_SIZE,
                 use_focus=False,
             )
+
+            received = True
+
+        except RestaurantLocationUnavailable:
+
+            logger.exception(
+                "Google lookup failed for query: %s",
+                search_text,
+            )
+
+            continue
+
+        if not isinstance(rows, list):
+            continue
+
+        candidates = []
+
+        for row in rows:
+
+            matched = _matches(row, values)
+
+            detected_precision = _precision(
+                row,
+                values,
+            )
+
+            logger.info(
+                "LOCATION DEBUG: %s",
+                {
+                    "name": row.get("name"),
+                    "display_name": row.get("display_name"),
+                    "layer": row.get("layer"),
+                   "matches_all_constraints": matched,
+                    "actual_locality": row.get("locality"),
+                    "actual_city": row.get("city"),
+                    "actual_state": row.get("state"),
+                    "actual_postcode": row.get("postcode"),
+                    "postal_evidence": _postal_evidence(
+                        row,
+                        values["pincode"],
+                    ),
+                    "detected_precision": detected_precision,
+                    "requested_locality": values["locality"],
+                    "requested_city": values["city"],
+                    "postcode": row.get("postcode"),
+                },
+            )
+
+            if (
+                matched
+                and detected_precision == precision
+            ):
+                candidates.append(row)
+
+        try:
+
+            match = _choose(
+                candidates,
+                values,
+                precision,
+            )
+
+        except AmbiguousRestaurantLocation as exc:
+
+            ambiguous = exc
+            continue
+
+        if match is not None:
+
+            result = _result(
+                match,
+                precision,
+            )
+
+            cache.set(
+                key,
+                result,
+                CACHE_SECONDS,
+            )
+
+            logger.info(
+                "LOCATION SUCCESS: %s",
+                result,
+            )
+
+            return result
+
+    if ambiguous is not None:
+        raise ambiguous
+
+    if not received and queries:
+
+        raise RestaurantLocationUnavailable(
+            "Google location service unavailable. "
+            "Check your API key, billing, API restrictions "
+            "and network connection."
         )
 
-
-        if results:
-
-            return results[0]
-
-
     raise ValidationError(
-        f"Could not locate '{place}'. "
-        "Try selecting a location from "
-        "the suggestions."
+        "No matching restaurant location was found. "
+        "Check the locality, city and PIN code."
+    )
+    
+def geocode_restaurant(restaurant):
+    """
+    Google-only geocoding for a Restaurant model instance.
+    Returns latitude and longitude for admin CSV imports.
+    """
+
+    result = resolve_restaurant_location(
+        name=getattr(restaurant, "name", ""),
+        address=getattr(restaurant, "address", ""),
+        locality=getattr(restaurant, "locality", ""),
+        city=getattr(restaurant, "city", ""),
+        pincode=getattr(restaurant, "pincode", ""),
     )
 
+    if not result:
+        return None
 
-# ============================================================
-# RESTAURANT LOCATION
-#
-# Used by Restaurant.save()
-# ============================================================
+    # Support dictionary results.
+    if isinstance(result, dict):
+        latitude = result.get("latitude")
+        longitude = result.get("longitude")
 
-def geocode_restaurant_location(
+        if latitude is None or longitude is None:
+            return None
+
+        return {
+            "latitude": latitude,
+            "longitude": longitude,
+        }
+
+    return None
+
+
+def geocode_place(
+    name="",
     address="",
     locality="",
     city="",
     pincode="",
-    name="",
-):
-    """
-    Geocode restaurant details.
-
-    The search starts with the most precise address and
-    gradually falls back if ORS cannot find it.
-    """
-
-    address = _clean_text(
-        address
-    )
-
-    locality = _clean_text(
-        locality
-    )
-
-    city = _clean_text(
-        city
-    )
-
-    pincode = _clean_text(
-        pincode
-    )
-
-    name = _clean_text(
-        name
-    )
-
-
-    if not any(
-        (
-            name,
-            address,
-            locality,
-            city,
-            pincode,
-        )
-    ):
-
-        raise ValidationError(
-            "Restaurant location information "
-            "is missing."
-        )
-
-
-    # ========================================================
-    # SEARCH STRATEGIES
-    #
-    # Restaurant name can sometimes hurt geocoding if ORS
-    # does not know the business, therefore address-first.
-    # ========================================================
-
-    candidates = []
-
-
-    # 1. Full address
-    candidates.append(
-
-        _build_location_text(
-
-            name="",
-
-            address=
-                address,
-
-            locality=
-                locality,
-
-            city=
-                city,
-
-            pincode=
-                pincode,
-
-        )
-
-    )
-
-
-    # 2. Name + locality + city
-    if name:
-
-        candidates.append(
-
-            _build_location_text(
-
-                name=
-                    name,
-
-                locality=
-                    locality,
-
-                city=
-                    city,
-
-                pincode=
-                    pincode,
-
-            )
-
-        )
-
-
-    # 3. Locality + city
-    candidates.append(
-
-        _build_location_text(
-
-            locality=
-                locality,
-
-            city=
-                city,
-
-            pincode=
-                pincode,
-
-        )
-
-    )
-
-
-    # 4. City + pincode
-    candidates.append(
-
-        _build_location_text(
-
-            city=
-                city,
-
-            pincode=
-                pincode,
-
-        )
-
-    )
-
-
-    # Remove duplicate / empty searches
-
-    unique_candidates = []
-
-    seen = set()
-
-
-    for candidate in candidates:
-
-        candidate = (
-            _clean_text(
-                candidate
-            )
-        )
-
-
-        if not candidate:
-            continue
-
-
-        key = (
-            candidate.lower()
-        )
-
-
-        if key in seen:
-            continue
-
-
-        seen.add(
-            key
-        )
-
-        unique_candidates.append(
-            candidate
-        )
-
-
-    # ========================================================
-    # TRY EACH SEARCH
-    # ========================================================
-
-    last_error = None
-
-
-    for search_text in unique_candidates:
-
-        try:
-
-            results = (
-                _request_ors_geocode(
-                    search_text,
-                    size=3,
-                    use_focus=False,
-                )
-            )
-
-
-        except ValidationError as exc:
-
-            last_error = exc
-
-            continue
-
-
-        if results:
-
-            result = (
-                results[0]
-            )
-
-
-            logger.info(
-                "Restaurant geocoded: %s -> %s, %s",
-                search_text,
-                result[
-                    "latitude"
-                ],
-                result[
-                    "longitude"
-                ],
-            )
-
-
-            return result
-
-
-    if last_error:
-
-        logger.warning(
-            "Restaurant geocoding failed: %s",
-            last_error,
-        )
-
-
-    raise ValidationError(
-        "FoodKindl could not determine "
-        "the restaurant location. "
-        "Please check the address, locality, "
-        "city and pincode."
-    )
-
-
-# ============================================================
-# RESTAURANT COMPATIBILITY WRAPPER
-#
-# IMPORTANT:
-#
-# Your views currently call:
-#
-#     geocode_restaurant(restaurant)
-#
-# while Restaurant.save() calls:
-#
-#     geocode_restaurant_location(
-#         address=...,
-#         locality=...,
-#         city=...,
-#         pincode=...
-#     )
-#
-# This wrapper supports BOTH.
-# ============================================================
-
-def geocode_restaurant(
-    restaurant=None,
-    *args,
     **kwargs,
 ):
     """
-    Supports:
-
-        geocode_restaurant(restaurant_object)
-
-    and:
-
-        geocode_restaurant(
-            address="...",
-            locality="...",
-            city="...",
-            pincode="..."
-        )
+    Backward-compatible Google-only geocoding helper.
     """
 
-    # ========================================================
-    # RESTAURANT MODEL OBJECT
-    # ========================================================
-
-    if (
-        restaurant is not None
-        and
-        not isinstance(
-            restaurant,
-            str,
-        )
-    ):
-
-        return (
-            geocode_restaurant_location(
-
-                name=getattr(
-                    restaurant,
-                    "name",
-                    "",
-                ),
-
-                address=getattr(
-                    restaurant,
-                    "address",
-                    "",
-                ),
-
-                locality=getattr(
-                    restaurant,
-                    "locality",
-                    "",
-                ),
-
-                city=getattr(
-                    restaurant,
-                    "city",
-                    "",
-                ),
-
-                pincode=getattr(
-                    restaurant,
-                    "pincode",
-                    "",
-                ),
-
-            )
-        )
-
-
-    # ========================================================
-    # STRING PASSED POSITIONALLY
-    #
-    # Maintain backward compatibility:
-    #
-    # geocode_restaurant("MG Road")
-    # ========================================================
-
-    if isinstance(
-        restaurant,
-        str,
-    ):
-
-        kwargs.setdefault(
-            "address",
-            restaurant,
-        )
-
-
-    return (
-        geocode_restaurant_location(
-            *args,
-            **kwargs,
-        )
+    return resolve_restaurant_location(
+        name=name,
+        address=address,
+        locality=locality,
+        city=city,
+        pincode=pincode,
     )
