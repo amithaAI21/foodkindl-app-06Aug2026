@@ -1907,3 +1907,40 @@
   cursor: not-allowed;
   transform: none;
 }
+
+/* =========================================================
+   RESTAURANT PARTNER LOGIN LINK
+========================================================= */
+
+.login-partner-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  text-align: center;
+}
+
+.login-partner-link span {
+  font-size: 13px;
+  color: #a5a5a5;
+}
+
+.login-partner-link a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #e9a23b;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.2s ease, gap 0.2s ease;
+}
+
+.login-partner-link a:hover {
+  color: #ffc36b;
+  gap: 11px;
+}

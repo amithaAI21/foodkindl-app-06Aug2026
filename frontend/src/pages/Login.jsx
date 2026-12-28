@@ -594,12 +594,27 @@ export default function Login() {
 
             {/* REGISTER */}
 
+            {/* REGISTER */}
+
             <div className="login-register">
 
               <span>New to FoodKindl?</span>
 
               <Link to="/register">
                 Create an account
+              </Link>
+
+            </div>
+
+            {/* RESTAURANT PARTNER LOGIN */}
+
+            <div className="login-partner-link">
+
+              <span>Are you a restaurant owner?</span>
+
+              <Link to="/partners">
+                Restaurant Partner Login
+                <ArrowRight size={15} />
               </Link>
 
             </div>
