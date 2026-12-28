@@ -1017,141 +1017,142 @@ export default function Community({
      CREATE POST
   ========================================================== */
 
-  async function createPost(
-    event
-  ) {
-    event.preventDefault();
+  
+async function createPost(event) {
+  event.preventDefault();
 
-    setError("");
-    setSuccess("");
+  setError("");
+  setSuccess("");
 
-    const validationError =
-      validateBeforeSubmit();
+  const validationError = validateBeforeSubmit();
 
-    if (validationError) {
-      setError(
-        validationError
-      );
-
-      return;
-    }
-
-    setPublishing(true);
-
-    try {
-      const formData =
-        new FormData();
-
-      formData.append(
-        "post_type",
-        form.post_type
-      );
-
-      formData.append(
-        "title",
-        form.title.trim()
-      );
-
-      formData.append(
-        "text",
-        form.text.trim()
-      );
-
-      formData.append(
-        "location_name",
-        form.location_name.trim()
-      );
-
-      if (form.latitude) {
-        formData.append(
-          "latitude",
-          form.latitude
-        );
-      }
-
-      if (form.longitude) {
-        formData.append(
-          "longitude",
-          form.longitude
-        );
-      }
-
-      // Submit directly to Django's private moderation storage.
-      // The worker publishes the exact reviewed media only after checks pass.
-      if (image) formData.append("image", image, image.name);
-      if (video) formData.append("video", video, video.name);
-
-      const response =
-        await api.post(
-          "/posts/",
-          formData
-        );
-
-      console.log(
-        "POST SAVE SUCCESS:",
-        response.status,
-        response.data
-      );
-
-      const publishedType =
-        form.post_type ===
-        "article"
-          ? "Article"
-          : form.post_type ===
-              "image"
-            ? "Image"
-            : form.post_type ===
-                "video"
-              ? "Video"
-              : "Post";
-
-      resetPublisher();
-
-      const moderationStatus = response.data?.moderation_status;
-      const id = String(response.data?.id || "");
-      if (id) moderationStatuses.current.set(id, moderationStatus);
-      if (moderationStatus === "published") {
-        setSuccess(`${publishedType} published successfully.`);
-      } else if (moderationStatus === "rejected") {
-        showModerationAlert(response.data);
-        try {
-          sessionStorage.setItem(`foodkindl:moderation-rejected:${id}`, "1");
-        } catch { /* optional */ }
-      } else {
-        setSuccess(`${publishedType} queued for automatic AI review. Refresh My Posts to see the status.`);
-      }
-
-      await loadCommunity();
-    } catch (requestError) {
-      console.error(
-        "Unable to publish content:",
-        requestError
-          .response
-          ?.data ||
-          requestError
-      );
-
-      if (
-        requestError instanceof
-          Error &&
-        !requestError.response
-      ) {
-        setError(
-          requestError.message
-        );
-      } else {
-        setError(
-          getErrorMessage(
-            requestError
-              .response
-              ?.data
-          )
-        );
-      }
-    } finally {
-      setPublishing(false);
-    }
+  if (validationError) {
+    setError(validationError);
+    return;
   }
+
+  setPublishing(true);
+
+  try {
+    let uploadedMedia = null;
+
+    // STEP 1: Upload image/video to Netlify Blobs.
+    if (image || video) {
+      const file = video || image;
+
+      const uploadFormData = new FormData();
+      uploadFormData.append("file", file, file.name);
+
+      const uploadResponse = await fetch(
+        "/.netlify/functions/media-upload",
+        {
+          method: "POST",
+          body: uploadFormData,
+        }
+      );
+
+      let uploadResult;
+
+      try {
+        uploadResult = await uploadResponse.json();
+      } catch {
+        throw new Error("Invalid response from media upload service.");
+      }
+
+      if (!uploadResponse.ok || !uploadResult.success) {
+        throw new Error(
+          uploadResult.error || "Unable to upload media."
+        );
+      }
+
+      uploadedMedia = uploadResult;
+
+      console.log("NETLIFY MEDIA UPLOAD SUCCESS:", uploadedMedia);
+    }
+
+    // STEP 2: Prepare Django post data.
+    const postData = {
+      post_type: form.post_type,
+      title: form.title.trim(),
+      text: form.text.trim(),
+      location_name: form.location_name.trim(),
+    };
+
+    if (form.latitude) {
+      postData.latitude = form.latitude;
+    }
+
+    if (form.longitude) {
+      postData.longitude = form.longitude;
+    }
+
+    // STEP 3: Attach Netlify media details.
+    if (uploadedMedia) {
+      if (uploadedMedia.mediaType === "video") {
+        postData.video_blob_key = uploadedMedia.key;
+        postData.video_url = uploadedMedia.url;
+        postData.video_original_name = uploadedMedia.filename;
+        postData.video_content_type = uploadedMedia.contentType;
+      } else if (uploadedMedia.mediaType === "image") {
+        postData.image_blob_key = uploadedMedia.key;
+        postData.image_url = uploadedMedia.url;
+        postData.image_original_name = uploadedMedia.filename;
+        postData.image_content_type = uploadedMedia.contentType;
+      }
+    }
+
+    // STEP 4: Save post details in Django.
+    const response = await api.post("/posts/", postData);
+
+    console.log(
+      "POST SAVE SUCCESS:",
+      response.status,
+      response.data
+    );
+
+    const publishedType =
+      form.post_type === "article"
+        ? "Article"
+        : form.post_type === "image"
+          ? "Image"
+          : form.post_type === "video"
+            ? "Video"
+            : "Post";
+
+    const id = String(response.data?.id || "");
+
+    resetPublisher();
+
+    if (id) {
+      moderationStatuses.current.set(
+        id,
+        response.data?.moderation_status || "published"
+      );
+    }
+
+    setSuccess(`${publishedType} published successfully.`);
+
+    // STEP 5: Refresh community feed.
+    await loadCommunity();
+
+  } catch (requestError) {
+    console.error(
+      "Unable to publish content:",
+      requestError.response?.data || requestError
+    );
+
+    if (requestError instanceof Error && !requestError.response) {
+      setError(requestError.message);
+    } else {
+      setError(
+        getErrorMessage(requestError.response?.data)
+      );
+    }
+
+  } finally {
+    setPublishing(false);
+  }
+}
 
 
   /* ==========================================================

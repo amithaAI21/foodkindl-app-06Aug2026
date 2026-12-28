@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
-
+from urllib.parse import urlparse, parse_qs
 from django.contrib.auth.models import User
 from django.db.models import Q
 from rest_framework import serializers
@@ -70,6 +70,7 @@ class PostCommentSerializer(serializers.ModelSerializer):
         return clean_text
 
 
+
 class PostSerializer(serializers.ModelSerializer):
     author = UserSerializer(read_only=True)
 
@@ -90,6 +91,7 @@ class PostSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Post
+
         fields = (
             "id",
             "author",
@@ -124,9 +126,8 @@ class PostSerializer(serializers.ModelSerializer):
             "created_at",
         )
 
+        # Netlify Blob fields are intentionally writable.
         read_only_fields = (
-            "image_url", "image_blob_key", "image_original_name", "image_content_type",
-            "video_url", "video_blob_key", "video_original_name", "video_content_type",
             "moderation_status",
             "moderation_score",
             "moderation_reason",
@@ -210,6 +211,10 @@ class PostSerializer(serializers.ModelSerializer):
             },
         }
 
+    # --------------------------------------------------
+    # REACTIONS
+    # --------------------------------------------------
+
     def get_reaction_count(self, obj):
         return obj.reactions.count()
 
@@ -245,10 +250,11 @@ class PostSerializer(serializers.ModelSerializer):
             user=request.user
         ).first()
 
-        if reaction:
-            return reaction.reaction_type
+        return reaction.reaction_type if reaction else None
 
-        return None
+    # --------------------------------------------------
+    # COMMENTS / VIEWS / SAVED POSTS
+    # --------------------------------------------------
 
     def get_comment_count(self, obj):
         return obj.comments.count()
@@ -272,6 +278,10 @@ class PostSerializer(serializers.ModelSerializer):
         return obj.saved_by.filter(
             user=request.user
         ).exists()
+
+    # --------------------------------------------------
+    # DIRECT FILE VALIDATION (LEGACY DJANGO UPLOADS)
+    # --------------------------------------------------
 
     def validate_image(self, uploaded_file):
         if not uploaded_file:
@@ -331,39 +341,180 @@ class PostSerializer(serializers.ModelSerializer):
                 "Upload an MP4, WebM, or MOV video."
             )
 
-        # Technical validation only; no AI or content classification.
         suffix = Path(uploaded_file.name).suffix.lower()
+
         if suffix not in {".mp4", ".webm", ".mov"}:
-            raise serializers.ValidationError("Upload an MP4, WebM, or MOV video.")
+            raise serializers.ValidationError(
+                "Upload an MP4, WebM, or MOV video."
+            )
+
         probe = shutil.which("ffprobe")
+
         if not probe:
-            raise serializers.ValidationError("Video validation unavailable: FFprobe is not installed.")
+            raise serializers.ValidationError(
+                "Video validation unavailable: FFprobe is not installed."
+            )
+
         try:
             with TemporaryDirectory(prefix="fk-upload-") as directory:
                 path = Path(directory) / ("upload" + suffix)
+
                 with path.open("wb") as target:
                     for chunk in uploaded_file.chunks():
                         target.write(chunk)
+
                 result = subprocess.run(
-                    [probe, "-v", "error", "-protocol_whitelist", "file,pipe",
-                     "-show_format", "-show_streams", "-of", "json", str(path)],
-                    capture_output=True, check=True, timeout=15,
+                    [
+                        probe,
+                        "-v", "error",
+                        "-protocol_whitelist", "file,pipe",
+                        "-show_format",
+                        "-show_streams",
+                        "-of", "json",
+                        str(path),
+                    ],
+                    capture_output=True,
+                    check=True,
+                    timeout=15,
                 )
+
                 info = json.loads(result.stdout)
                 duration = float(info["format"]["duration"])
-                formats = set(info["format"]["format_name"].split(","))
-                if not formats.intersection({"mov", "mp4", "webm", "matroska"}):
+
+                formats = set(
+                    info["format"]["format_name"].split(",")
+                )
+
+                if not formats.intersection(
+                    {"mov", "mp4", "webm", "matroska"}
+                ):
                     raise ValueError("Unsupported container")
-                if not any(stream.get("codec_type") == "video" for stream in info["streams"]):
+
+                if not any(
+                    stream.get("codec_type") == "video"
+                    for stream in info["streams"]
+                ):
                     raise ValueError("Missing video stream")
-                if not math.isfinite(duration) or duration <= 0 or duration >= 50:
-                    raise serializers.ValidationError("Please upload a video shorter than 50 seconds and smaller than 5 MB.")
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-            raise serializers.ValidationError("Video could not be validated. Upload a valid MP4, WebM, or MOV file.")
+
+                if (
+                    not math.isfinite(duration)
+                    or duration <= 0
+                    or duration >= 50
+                ):
+                    raise serializers.ValidationError(
+                        "Please upload a video shorter than 50 seconds and smaller than 5 MB."
+                    )
+
+        except (
+            OSError,
+            subprocess.SubprocessError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ):
+            raise serializers.ValidationError(
+                "Video could not be validated. Upload a valid MP4, WebM, or MOV file."
+            )
+
         finally:
             uploaded_file.seek(0)
 
         return uploaded_file
+
+    # --------------------------------------------------
+    # NETLIFY BLOB VALIDATION
+    # --------------------------------------------------
+
+    def validate_blob_media(self, attrs, media_type):
+        prefix = f"{media_type}s/"
+        key_field = f"{media_type}_blob_key"
+        url_field = f"{media_type}_url"
+        content_type_field = f"{media_type}_content_type"
+
+        key = (attrs.get(key_field) or "").strip()
+        url = (attrs.get(url_field) or "").strip()
+        content_type = (
+            attrs.get(content_type_field) or ""
+        ).strip().lower()
+
+        instance = self.instance
+
+        if instance:
+            key = key or getattr(instance, key_field, "")
+            url = url or getattr(instance, url_field, "")
+            content_type = content_type or getattr(
+                instance, content_type_field, ""
+            )
+
+        if bool(key) != bool(url):
+            raise serializers.ValidationError({
+                url_field: (
+                    "A Blob key and media URL must be provided together."
+                )
+            })
+
+        if not key:
+            return
+
+        if (
+            not key.startswith(prefix)
+            or ".." in key
+            or "\\" in key
+            or key.startswith("/")
+        ):
+            raise serializers.ValidationError({
+                key_field: "Invalid media storage key."
+            })
+
+        parsed_url = urlparse(url)
+
+        allowed_hosts = {
+            "foodkindl.com",
+            "www.foodkindl.com",
+        }
+
+        if (
+            parsed_url.scheme != "https"
+            or parsed_url.hostname not in allowed_hosts
+            or parsed_url.path != "/.netlify/functions/media"
+        ):
+            raise serializers.ValidationError({
+                url_field: (
+                    "Only FoodKindl Netlify media URLs are allowed."
+                )
+            })
+
+        query_key = parse_qs(
+            parsed_url.query
+        ).get("key", [])
+
+        if not query_key or query_key[0] != key:
+            raise serializers.ValidationError({
+                url_field: "The media URL does not match the Blob key."
+            })
+
+        allowed_types = (
+            {
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+            }
+            if media_type == "image"
+            else {
+                "video/mp4",
+                "video/webm",
+                "video/quicktime",
+            }
+        )
+
+        if content_type not in allowed_types:
+            raise serializers.ValidationError({
+                content_type_field: "Unsupported media content type."
+            })
+
+    # --------------------------------------------------
+    # POST VALIDATION
+    # --------------------------------------------------
 
     def validate(self, attrs):
         instance = self.instance
@@ -385,7 +536,8 @@ class PostSerializer(serializers.ModelSerializer):
 
         image = attrs.get(
             "image",
-            getattr(instance, "image", None) or getattr(instance, "moderation_image", None),
+            getattr(instance, "image", None)
+            or getattr(instance, "moderation_image", None),
         )
 
         image_url = attrs.get(
@@ -395,7 +547,8 @@ class PostSerializer(serializers.ModelSerializer):
 
         video = attrs.get(
             "video",
-            getattr(instance, "video", None) or getattr(instance, "moderation_video", None),
+            getattr(instance, "video", None)
+            or getattr(instance, "moderation_video", None),
         )
 
         video_url = attrs.get(
@@ -406,12 +559,13 @@ class PostSerializer(serializers.ModelSerializer):
         title = title.strip() if title else ""
         image_url = image_url.strip() if image_url else ""
         video_url = video_url.strip() if video_url else ""
+
         text = (
-                text.replace("\r\n", "\n")
-                    .replace("\r", "\n")
-                    .strip()
-                if text else ""
-            )
+            text.replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .strip()
+            if text else ""
+        )
 
         valid_post_types = {
             "post",
@@ -421,11 +575,9 @@ class PostSerializer(serializers.ModelSerializer):
         }
 
         if post_type not in valid_post_types:
-            raise serializers.ValidationError(
-                {
-                    "post_type": "Invalid post type."
-                }
-            )
+            raise serializers.ValidationError({
+                "post_type": "Invalid post type."
+            })
 
         if post_type == "article":
             if len(title) > 150:
@@ -439,57 +591,50 @@ class PostSerializer(serializers.ModelSerializer):
                 })
 
         if post_type == "article" and not title:
-            raise serializers.ValidationError(
-                {
-                    "title": "Article title is required."
-                }
-            )
+            raise serializers.ValidationError({
+                "title": "Article title is required."
+            })
 
-        if (
-            post_type in ("post", "article")
-            and not text
-        ):
+        if post_type in ("post", "article") and not text:
+            raise serializers.ValidationError({
+                "text": "Content is required."
+            })
+
+        if post_type == "image" and not image and not image_url:
+            raise serializers.ValidationError({
+                "image_url": "Please upload an image."
+            })
+
+        if post_type == "video" and not video and not video_url:
+            raise serializers.ValidationError({
+                "video_url": "Please upload a video."
+            })
+
+        if (image or image_url) and (video or video_url):
             raise serializers.ValidationError(
-                {
-                    "text": "Content is required."
-                }
+                "Upload one image or one video per post."
             )
 
         if (
             post_type == "image"
-            and not image
-            and not image_url
-        ):
-            raise serializers.ValidationError(
-                {
-                    "image_url": (
-                        "Please upload an image."
-                    )
-                }
-            )
-
-        if (
+            and (video or video_url)
+        ) or (
             post_type == "video"
-            and not video
-            and not video_url
+            and (image or image_url)
         ):
             raise serializers.ValidationError(
-                {
-                    "video_url": (
-                        "Please upload a video."
-                    )
-                }
+                "The uploaded file must match the post type."
             )
 
-        if (image or image_url) and (video or video_url):
-            raise serializers.ValidationError("Upload one image or one video per post.")
-        if (post_type == "image" and (video or video_url)) or (post_type == "video" and (image or image_url)):
-            raise serializers.ValidationError("The uploaded file must match the post type.")
+        # Validate Netlify Blob metadata.
+        self.validate_blob_media(attrs, "image")
+        self.validate_blob_media(attrs, "video")
 
         attrs["title"] = title
         attrs["text"] = text
 
         return attrs
+
 
 
 class SharedPostSerializer(serializers.ModelSerializer):
