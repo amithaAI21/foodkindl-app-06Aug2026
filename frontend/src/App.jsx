@@ -361,7 +361,8 @@ export default function App() {
     location.pathname.startsWith(
       "/partner"
     );
-  const hideMessaging =
+  
+    const hideMessaging =
   isPartnerRoute ||
   [
     "/connect-dashboard",
@@ -386,8 +387,14 @@ export default function App() {
     "/sos-safety",
     "/profile",
     "/notifications",
-    "/ai-kitchen/search"
+    "/ai-kitchen/search",
   ].includes(location.pathname) ||
+
+  // Hide messaging on all community posts
+  location.pathname.startsWith("/community/post/") ||
+
+  // Hide messaging on all member profiles
+  location.pathname.startsWith("/connect/member/") ||
 
   // Food Invites
   location.pathname === "/food-invites" ||
@@ -404,7 +411,7 @@ export default function App() {
   // Food Walk
   location.pathname === "/food-walk" ||
   location.pathname.startsWith("/food-walk/");
-
+  
   const invitationUserId = user && !isPartnerUser(user) ? user.id : null;
   return (
   <InvitationNotificationsProvider

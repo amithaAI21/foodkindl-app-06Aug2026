@@ -256,39 +256,39 @@ export default function CommunityPostDetail() {
   // PRIVATE MESSAGE
   // =========================================================
 
-  function openDirectMessage(member) {
-    setError("");
-    setSuccess("");
+  // function openDirectMessage(member) {
+  //   setError("");
+  //   setSuccess("");
 
-    if (!member?.id) {
-      setError(
-        "This member is unavailable for messaging."
-      );
+  //   if (!member?.id) {
+  //     setError(
+  //       "This member is unavailable for messaging."
+  //     );
 
-      return;
-    }
+  //     return;
+  //   }
 
-    if (
-      member.id === user?.id
-    ) {
-      setError(
-        "You cannot message yourself."
-      );
+  //   if (
+  //     member.id === user?.id
+  //   ) {
+  //     setError(
+  //       "You cannot message yourself."
+  //     );
 
-      return;
-    }
+  //     return;
+  //   }
 
-    window.dispatchEvent(
-      new CustomEvent(
-        "foodkindl:open-chat",
-        {
-          detail: {
-            member,
-          },
-        }
-      )
-    );
-  }
+  //   window.dispatchEvent(
+  //     new CustomEvent(
+  //       "foodkindl:open-chat",
+  //       {
+  //         detail: {
+  //           member,
+  //         },
+  //       }
+  //     )
+  //   );
+  // }
 
 
   // =========================================================
@@ -1015,7 +1015,7 @@ export default function CommunityPostDetail() {
           </Link>
 
 
-          {post.author?.id !==
+          {/* {post.author?.id !==
             user?.id && (
 
             <button
@@ -1033,7 +1033,7 @@ export default function CommunityPostDetail() {
 
               Message
             </button>
-          )}
+          )} */}
 
         </div>
 
