@@ -22,6 +22,8 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 import NotFound from "./pages/NotFound";
 import { BookingNotificationsProvider } from "./context/BookingNotifications";
+import InstallAppBanner from "./components/InstallAppBanner";
+
 // ============================================================
 // LOGGED-IN APP PAGES
 // ============================================================
@@ -411,7 +413,7 @@ export default function App() {
   // Food Walk
   location.pathname === "/food-walk" ||
   location.pathname.startsWith("/food-walk/");
-  
+
   const invitationUserId = user && !isPartnerUser(user) ? user.id : null;
   return (
   <InvitationNotificationsProvider
@@ -428,11 +430,19 @@ export default function App() {
       {/* =====================================================
           NAVBAR
       ===================================================== */}
-      {!isPartnerRoute &&
-    !location.pathname.startsWith("/food-walk") &&
-    location.pathname !== "/investors" && (
+      {/* =====================================================
+    NAVBAR + FOODKINDL PWA INSTALL BANNER
+===================================================== */}
+
+{!isPartnerRoute &&
+  !location.pathname.startsWith("/food-walk") &&
+  location.pathname !== "/investors" && (
+    <>
       <Navbar />
-    )}
+
+      <InstallAppBanner />
+    </>
+  )}
       {/* =====================================================
           ROUTES
       ===================================================== */}
