@@ -1997,588 +1997,422 @@ useEffect(() => {
     );
   }
 
-  function renderFeedCard(
-    item
-  ) {
-    if (item.itemType === "partner-menu") {
-      return renderPartnerMenuCard(item);
-    }
+  
 
-    const isRepost =
-      item.itemType ===
-      "repost";
+function renderFeedCard(item) {
+  if (item.itemType === "partner-menu") {
+    return renderPartnerMenuCard(item);
+  }
 
-    const repost =
-      isRepost
-        ? item.repost
-        : null;
+  const isRepost = item.itemType === "repost";
+  const repost = isRepost ? item.repost : null;
+  const post = item.post;
 
-    const post =
-      item.post;
+  if (!post) return null;
 
-    if (!post) {
-      return null;
-    }
+  const authorName = getAuthorName(post.author);
+  const authorImage = getAuthorImage(post.author);
 
-    const unpublished = Boolean(post.moderation_status &&
-      post.moderation_status !== "published");
+  const imageUrl = getMediaUrl(post.image_url || post.image);
+  const videoUrl = getMediaUrl(post.video_url || post.video);
 
-    const authorName =
-      getAuthorName(
-        post.author
-      );
+  const postKey = isRepost
+    ? `repost-${repost?.id}`
+    : `post-${post.id}`;
 
-    const authorImage =
-      getAuthorImage(
-        post.author
-      );
+  const stopCardClick = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
-    return (
-      <article
-        className="fk-feed-card"
-        key={
-          isRepost
-            ? `repost-${repost.id}`
-            : `post-${post.id}`
+  return (
+    <article
+      className="fk-feed-card"
+      key={postKey}
+      role="button"
+      tabIndex={0}
+      onClick={() => openPost(post)}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault();
+          openPost(post);
         }
-        role="button"
-        tabIndex={0}
-        onClick={() =>
-          openPost(post)
-        }
-      >
+      }}
+    >
+      {/* REPOST HEADER */}
+      {isRepost && (
+        <div className="fk-repost-header">
+          <Repeat2 size={15} />
+          <strong>{getAuthorName(repost?.shared_by)}</strong>
+          <span>reposted this</span>
+        </div>
+      )}
 
-        {isRepost && (
-          <div className="fk-repost-header">
-            <Repeat2
-              size={15}
-            />
+      {isRepost && repost?.message && (
+        <div className="fk-repost-message">
+          {repost.message}
+        </div>
+      )}
 
-            <strong>
-              {getAuthorName(
-                repost.shared_by
-              )}
-            </strong>
-
-            <span>
-              reposted this
-            </span>
-          </div>
-        )}
-
-
-        {isRepost &&
-          repost.message && (
-            <div className="fk-repost-message">
-              {repost.message}
-            </div>
-          )}
-
-
-        <header className="fk-post-author-row">
-
-          <div className="fk-post-author">
-
-            <div className="fk-avatar-shell">
-
-              {authorImage ? (
-                <img
-                  src={
-                    authorImage
-                  }
-                  alt={
-                    authorName
-                  }
-                  className="fk-avatar"
-                />
-              ) : (
-                <div className="fk-avatar fk-avatar-fallback">
-                  {getAuthorInitial(
-                    post.author
-                  )}
-                </div>
-              )}
-
-            </div>
-
-
-            <div className="fk-author-copy">
-
-              <strong>
-                {authorName}
-              </strong>
-
-              <div className="fk-post-meta">
-
-                <span>
-                  {formatRelativeTime(
-                    post.created_at
-                  )}
-                </span>
-
-                <i>•</i>
-
-                <span>
-                  {getPostTypeLabel(
-                    post.post_type
-                  )}
-                </span>
-
-              </div>
-
-            </div>
-
-          </div>
-
-
-          {post.author?.id !==
-            user?.id && (
-
-            <button
-              type="button"
-              className="fk-message-button"
-              onClick={
-                (event) =>
-                  openDirectMessage(
-                    event,
-                    post.author
-                  )
-              }
-            >
-              <MessageCircle
-                size={17}
-              />
-
-              <span>
-                Message
-              </span>
-            </button>
-
-          )}
-
-        </header>
-
-
-        {post.location_name && (
-          <div className="fk-post-location">
-            <MapPin
-              size={14}
-            />
-
-            <span>
-              {
-                post.location_name
-              }
-            </span>
-          </div>
-        )}
-
-
-        {post.title && (
-          <h2 className="fk-post-title">
-            {post.title}
-          </h2>
-        )}
-
-
-        {post.text && (
-          <p className="fk-post-text">
-
-            {post.text.length >
-            500
-              ? `${post.text.slice(
-                  0,
-                  500
-                )}...`
-              : post.text}
-
-          </p>
-        )}
-
-
-        {(post.image_url ||
-          post.image) && (
-
-          <div className="fk-post-media">
-            <button
-              type="button"
-              className="fk-media-thumbnail-button"
-              aria-label={`View image: ${post.title || "FoodKindl community post"}`}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setExpandedMedia({
-                  type: "image",
-                  url: getMediaUrl(post.image_url || post.image),
-                  alt: post.title || "FoodKindl community post",
-                });
-              }}
-              style={{
-                display: "block",
-                width: "min(100%, 280px)",
-                padding: 0,
-                border: 0,
-                borderRadius: 12,
-                overflow: "hidden",
-                background: "transparent",
-                cursor: "zoom-in",
-              }}
-            >
+      {/* AUTHOR */}
+      <header className="fk-post-author-row">
+        <div className="fk-post-author">
+          <div className="fk-avatar-shell">
+            {authorImage ? (
               <img
-                src={getMediaUrl(post.image_url || post.image)}
-                alt={post.title || "FoodKindl community post"}
-                className="fk-post-image"
-                loading="lazy"
-                style={{
-                  display: "block",
-                  width: "100%",
-                  height: 180,
-                  maxHeight: 180,
-                  objectFit: "cover",
-                  borderRadius: 12,
-                }}
+                src={authorImage}
+                alt={authorName}
+                className="fk-avatar"
               />
-            </button>
+            ) : (
+              <div className="fk-avatar fk-avatar-fallback">
+                {getAuthorInitial(post.author)}
+              </div>
+            )}
           </div>
-        )}
 
+          <div className="fk-author-copy">
+            <strong>{authorName}</strong>
 
-        {(post.video_url ||
-          post.video) && (
-
-          <div className="fk-post-media">
-            <button
-              type="button"
-              className="fk-media-thumbnail-button"
-              aria-label={`Play video: ${post.title || "FoodKindl community video"}`}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                recordUniqueView(post);
-                setExpandedMedia({
-                  type: "video",
-                  url: getMediaUrl(post.video_url || post.video),
-                  alt: post.title || "FoodKindl community video",
-                });
-              }}
-              style={{
-                position: "relative",
-                display: "block",
-                width: "min(100%, 280px)",
-                height: 180,
-                padding: 0,
-                border: 0,
-                borderRadius: 12,
-                overflow: "hidden",
-                background: "#111",
-                cursor: "zoom-in",
-              }}
-            >
-              <video
-                src={getMediaUrl(post.video_url || post.video)}
-                className="fk-post-video"
-                muted
-                playsInline
-                preload="metadata"
-                tabIndex={-1}
-                aria-hidden="true"
-                style={{
-                  display: "block",
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  pointerEvents: "none",
-                }}
-              />
-              <span
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  left: "50%",
-                  top: "50%",
-                  transform: "translate(-50%, -50%)",
-                  display: "grid",
-                  placeItems: "center",
-                  width: 48,
-                  height: 48,
-                  borderRadius: "50%",
-                  color: "#fff",
-                  background: "rgba(0,0,0,.65)",
-                  fontSize: 22,
-                }}
-              >
-                ▶
-              </span>
-            </button>
+            <div className="fk-post-meta">
+              <span>{formatRelativeTime(post.created_at)}</span>
+              <i>•</i>
+              <span>{getPostTypeLabel(post.post_type)}</span>
+            </div>
           </div>
-        )}
-
-
-        <div className="fk-post-stats">
-
-          <span>
-            <Heart
-              size={16}
-            />
-            {
-              post.reaction_count ||
-              0
-            }
-          </span>
-
-          <span>
-            <MessageCircle
-              size={16}
-            />
-            {
-              post.comment_count ||
-              0
-            }
-          </span>
-
-          <span>
-            <span className="fk-eye-symbol">
-              ◉
-            </span>
-
-            {
-              post.unique_view_count ||
-              0
-            }
-          </span>
-
-          <span>
-            <Repeat2
-              size={16}
-            />
-
-            {
-              post.community_share_count ||
-              0
-            }
-          </span>
-
         </div>
 
-
-        {unpublished && (
-          <div className="fk-moderation-status" role="status" style={{
-            margin: "10px 0", padding: "10px 12px",
-            border: "1px solid currentColor", borderRadius: 8,
-            opacity: 0.9
-          }}>
-            <strong>{post.moderation_status === "rejected"
-              ? "Not published — rejected" : "Awaiting moderation"}</strong>
-            <p>Your post is being reviewed and is not visible to other members yet.</p>
-          </div>
+        {String(post.author?.id) !== String(user?.id) && (
+          <button
+            type="button"
+            className="fk-message-button"
+            onClick={(event) => {
+              stopCardClick(event);
+              openDirectMessage(event, post.author);
+            }}
+          >
+            <MessageCircle size={17} />
+            <span>Message</span>
+          </button>
         )}
+      </header>
 
-        {!unpublished && (
-        <div className="fk-interaction-bar">
+      {/* LOCATION */}
+      {post.location_name && (
+        <div className="fk-post-location">
+          <MapPin size={14} />
+          <span>{post.location_name}</span>
+        </div>
+      )}
 
-          <div className="fk-reaction-control">
+      {/* TITLE */}
+      {post.title && (
+        <h2 className="fk-post-title">
+          {post.title}
+        </h2>
+      )}
 
-            <button
-              type="button"
-              className={
-                post.my_reaction
-                  ? "fk-action-button fk-action-love active"
-                  : "fk-action-button fk-action-love"
-              }
-              onClick={
-                (event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
+      {/* DESCRIPTION */}
+      {post.text && (
+        <p className="fk-post-text">
+          {post.text.length > 500
+            ? `${post.text.slice(0, 500)}...`
+            : post.text}
+        </p>
+      )}
 
-                  setOpenReactionPostId(
-                    openReactionPostId ===
-                      post.id
-                      ? null
-                      : post.id
-                  );
-                }
-              }
+      {/* IMAGE */}
+      {imageUrl && (
+        <div className="fk-post-media">
+          <button
+            type="button"
+            className="fk-media-thumbnail-button"
+            aria-label={`View image: ${
+              post.title || "FoodKindl community post"
+            }`}
+            onClick={(event) => {
+              stopCardClick(event);
+
+              setExpandedMedia({
+                type: "image",
+                url: imageUrl,
+                alt: post.title || "FoodKindl community post",
+              });
+            }}
+            style={{
+              display: "block",
+              width: "min(100%, 280px)",
+              padding: 0,
+              border: 0,
+              borderRadius: 12,
+              overflow: "hidden",
+              background: "transparent",
+              cursor: "zoom-in",
+            }}
+          >
+            <img
+              src={imageUrl}
+              alt={post.title || "FoodKindl community post"}
+              className="fk-post-image"
+              loading="lazy"
+              style={{
+                display: "block",
+                width: "100%",
+                height: 180,
+                maxHeight: 180,
+                objectFit: "cover",
+                borderRadius: 12,
+              }}
+            />
+          </button>
+        </div>
+      )}
+
+      {/* VIDEO */}
+      {videoUrl && (
+        <div className="fk-post-media">
+          <button
+            type="button"
+            className="fk-media-thumbnail-button"
+            aria-label={`Play video: ${
+              post.title || "FoodKindl community video"
+            }`}
+            onClick={(event) => {
+              stopCardClick(event);
+
+              recordUniqueView(post);
+
+              setExpandedMedia({
+                type: "video",
+                url: videoUrl,
+                alt: post.title || "FoodKindl community video",
+              });
+            }}
+            style={{
+              position: "relative",
+              display: "block",
+              width: "min(100%, 280px)",
+              height: 180,
+              padding: 0,
+              border: 0,
+              borderRadius: 12,
+              overflow: "hidden",
+              background: "#111",
+              cursor: "pointer",
+            }}
+          >
+            <video
+              key={videoUrl}
+              src={videoUrl}
+              className="fk-post-video"
+              muted
+              playsInline
+              preload="metadata"
+              tabIndex={-1}
+              aria-hidden="true"
+              onError={(event) => {
+                console.error(
+                  "Feed video thumbnail failed:",
+                  videoUrl,
+                  event.currentTarget.error
+                );
+              }}
+              style={{
+                display: "block",
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                pointerEvents: "none",
+              }}
+            />
+
+            <span
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                transform: "translate(-50%, -50%)",
+                display: "grid",
+                placeItems: "center",
+                width: 48,
+                height: 48,
+                borderRadius: "50%",
+                color: "#fff",
+                background: "rgba(0,0,0,.65)",
+                fontSize: 22,
+              }}
             >
-
-              <span className="fk-action-emoji">
-                {getReactionEmoji(
-                  post.my_reaction
-                )}
-              </span>
-
-              <span>
-                {getReactionLabel(
-                  post.my_reaction
-                )}
-              </span>
-
-            </button>
-
-
-            {openReactionPostId ===
-              post.id && (
-
-              <div
-                className="fk-reaction-picker"
-                onClick={
-                  (event) =>
-                    event.stopPropagation()
-                }
-              >
-
-                {REACTIONS.map(
-                  (reaction) => (
-
-                    <button
-                      type="button"
-                      key={
-                        reaction.value
-                      }
-                      title={
-                        reaction.label
-                      }
-                      className={
-                        post.my_reaction ===
-                        reaction.value
-                          ? "fk-reaction-option selected"
-                          : "fk-reaction-option"
-                      }
-                      onClick={
-                        (event) =>
-                          reactToPost(
-                            event,
-                            post,
-                            reaction.value
-                          )
-                      }
-                    >
-
-                      <span>
-                        {
-                          reaction.emoji
-                        }
-                      </span>
-
-                      <small>
-                        {
-                          reaction.label
-                        }
-                      </small>
-
-                    </button>
-
-                  )
-                )}
-
-              </div>
-
-            )}
-
-          </div>
-
-
-          <button
-            type="button"
-            className="fk-action-button"
-            onClick={
-              (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-
-                openPost(post);
-              }
-            }
-          >
-            <MessageCircle
-              size={20}
-            />
-            Comment
+              ▶
+            </span>
           </button>
+        </div>
+      )}
 
+      {/* POST STATISTICS */}
+      <div className="fk-post-stats">
+        <span>
+          <Heart size={16} />
+          {post.reaction_count || 0}
+        </span>
 
-          <button
-            type="button"
-            className="fk-action-button"
-            onClick={
-              (event) =>
-                shareToCommunity(
-                  event,
-                  post
-                )
-            }
-          >
-            <Repeat2
-              size={20}
-            />
-            Repost
-          </button>
+        <span>
+          <MessageCircle size={16} />
+          {post.comment_count || 0}
+        </span>
 
+        <span>
+          <span className="fk-eye-symbol">◉</span>
+          {post.unique_view_count || 0}
+        </span>
 
-          <button
-            type="button"
-            className="fk-action-button"
-            onClick={
-              (event) =>
-                shareExternally(
-                  event,
-                  post
-                )
-            }
-          >
-            <Share2
-              size={20}
-            />
-            Share
-          </button>
+        <span>
+          <Repeat2 size={16} />
+          {post.community_share_count || 0}
+        </span>
+      </div>
 
-
+      {/* INTERACTION BAR */}
+      <div className="fk-interaction-bar">
+        <div className="fk-reaction-control">
           <button
             type="button"
             className={
-              post.saved_by_me
-                ? "fk-action-button fk-save-action active"
-                : "fk-action-button fk-save-action"
+              post.my_reaction
+                ? "fk-action-button fk-action-love active"
+                : "fk-action-button fk-action-love"
             }
-            onClick={
-              (event) =>
-                toggleSave(
-                  event,
-                  post
-                )
-            }
+            onClick={(event) => {
+              stopCardClick(event);
+
+              setOpenReactionPostId(
+                openReactionPostId === post.id
+                  ? null
+                  : post.id
+              );
+            }}
           >
+            <span className="fk-action-emoji">
+              {getReactionEmoji(post.my_reaction)}
+            </span>
 
-            <Bookmark
-              size={20}
-              fill={
-                post.saved_by_me
-                  ? "currentColor"
-                  : "none"
-              }
-            />
-
-            {post.saved_by_me
-              ? "Saved"
-              : "Save"}
-
+            <span>
+              {getReactionLabel(post.my_reaction)}
+            </span>
           </button>
 
-        </div>
-        )}
-
-        {user?.id && post.author?.id &&
-          String(post.author.id) !== String(user.id) &&
-          post.moderation_status === "published" && (
-            <ReportPostButton
-              key={`report-${post.id}`}
-              postId={post.id}
-              onReported={() => Promise.all([loadPosts(), loadReposts()])}
-            />
+          {openReactionPostId === post.id && (
+            <div
+              className="fk-reaction-picker"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {REACTIONS.map((reaction) => (
+                <button
+                  type="button"
+                  key={reaction.value}
+                  title={reaction.label}
+                  className={
+                    post.my_reaction === reaction.value
+                      ? "fk-reaction-option selected"
+                      : "fk-reaction-option"
+                  }
+                  onClick={(event) => {
+                    stopCardClick(event);
+                    reactToPost(event, post, reaction.value);
+                  }}
+                >
+                  <span>{reaction.emoji}</span>
+                  <small>{reaction.label}</small>
+                </button>
+              ))}
+            </div>
           )}
+        </div>
 
-      </article>
-    );
-  }
+        {/* COMMENT */}
+        <button
+          type="button"
+          className="fk-action-button"
+          onClick={(event) => {
+            stopCardClick(event);
+            openPost(post);
+          }}
+        >
+          <MessageCircle size={20} />
+          Comment
+        </button>
+
+        {/* REPOST */}
+        <button
+          type="button"
+          className="fk-action-button"
+          onClick={(event) => {
+            stopCardClick(event);
+            shareToCommunity(event, post);
+          }}
+        >
+          <Repeat2 size={20} />
+          Repost
+        </button>
+
+        {/* SHARE */}
+        <button
+          type="button"
+          className="fk-action-button"
+          onClick={(event) => {
+            stopCardClick(event);
+            shareExternally(event, post);
+          }}
+        >
+          <Share2 size={20} />
+          Share
+        </button>
+
+        {/* SAVE */}
+        <button
+          type="button"
+          className={
+            post.saved_by_me
+              ? "fk-action-button fk-save-action active"
+              : "fk-action-button fk-save-action"
+          }
+          onClick={(event) => {
+            stopCardClick(event);
+            toggleSave(event, post);
+          }}
+        >
+          <Bookmark
+            size={20}
+            fill={post.saved_by_me ? "currentColor" : "none"}
+          />
+
+          {post.saved_by_me ? "Saved" : "Save"}
+        </button>
+      </div>
+
+      {/* REPORT POST */}
+      {user?.id &&
+        post.author?.id &&
+        String(post.author.id) !== String(user.id) &&
+        post.moderation_status === "published" && (
+          <ReportPostButton
+            key={`report-${post.id}`}
+            postId={post.id}
+            onReported={() =>
+              Promise.all([
+                loadPosts(),
+                loadReposts(),
+              ])
+            }
+          />
+        )}
+    </article>
+  );
+}
+
 
 
   /* ==========================================================

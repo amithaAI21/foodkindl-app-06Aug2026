@@ -117,10 +117,7 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(
-            author=self.request.user,
-            moderation_status=Post.ModerationStatus.PUBLISHED,
-            moderation_reason="Published directly.",
-            moderated_at=timezone.now(),
+            moderation_status="published"
         )
 
     def perform_update(self, serializer):
