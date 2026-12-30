@@ -36,18 +36,25 @@ const PARTNER_MENU_ENDPOINT =
   import.meta.env.VITE_PARTNER_MENUS_ENDPOINT || "/partner/public-menus/";
 
 function extractMenus(data) {
-  const restaurants = Array.isArray(data) ? data : data?.results;
-  if (!Array.isArray(restaurants)) throw new Error("Invalid menu response");
-  const queues = restaurants.filter(r => r?.id != null &&
-    r.is_active !== false && r.is_foodkindl_partner !== false &&
-    Array.isArray(r.menu_items)).map(restaurant =>
-      shufflePosts(restaurant.menu_items.filter(dish => dish?.id != null &&
+  const restaurants = [data, data?.results, data?.restaurants,
+    data?.data, data?.data?.results, data?.data?.restaurants].find(Array.isArray);
+  if (!restaurants) throw new Error("Invalid restaurant menu response");
+
+  const queues = restaurants
+    .filter(r => r?.id != null && r.is_active !== false &&
+      r.is_foodkindl_partner !== false)
+    .map(restaurant => {
+      const dishes = [restaurant.menu_items, restaurant.menu,
+        restaurant.menus, restaurant.items].find(Array.isArray) || [];
+      return shufflePosts(dishes.filter(dish => dish?.id != null &&
         dish.is_available !== false)).map(dish => ({
           restaurant, dish, key: `menu-${restaurant.id}-${dish.id}`,
-          itemType: "partner-menu"
-        })));
+          itemType: "partner-menu",
+        }));
+    });
+
   const mixed = [];
-  const longest = Math.max(0, ...queues.map(q => q.length));
+  const longest = queues.reduce((max, queue) => Math.max(max, queue.length), 0);
   for (let i = 0; i < longest; i++) {
     for (const queue of queues) if (queue[i]) mixed.push(queue[i]);
   }
@@ -55,33 +62,152 @@ function extractMenus(data) {
 }
 
 function PartnerMenuCard({ restaurant, dish }) {
-  const image = getMediaUrl(dish.image_url || dish.image);
-  const location = [restaurant.locality, restaurant.city].filter(Boolean).join(", ");
+
+  const restaurantDetailUrl = "/dine-out?step=details";
+
+  const location = [restaurant.locality, restaurant.city]
+    .filter(Boolean).join(", ") || restaurant.address || "";
   const price = Number(dish.price);
-  const hasPrice = dish.price != null && String(dish.price).trim() !== "" && Number.isFinite(price) && price >= 0;
+  const hasPrice = dish.price != null && String(dish.price).trim() !== "" && Number.isFinite(price);
+  const image = getMediaUrl(dish.image_url || dish.photo_url || dish.image || dish.photo);
+
+  const selectedRestaurant = {
+    ...restaurant,
+    id: String(restaurant.id).startsWith("foodkindl-")
+      ? String(restaurant.id) : `foodkindl-${restaurant.id}`,
+    is_foodkindl_partner: true,
+    latitude: restaurant.latitude ?? restaurant.lat ?? restaurant.location?.latitude ?? restaurant.location?.lat ?? null,
+    longitude: restaurant.longitude ?? restaurant.lng ?? restaurant.lon ?? restaurant.location?.longitude ?? restaurant.location?.lng ?? null,
+    address: restaurant.address || location,
+    photo_url: getMediaUrl(restaurant.photo_url || restaurant.image_url || restaurant.restaurant_image_url || restaurant.images?.[0]?.image_url || restaurant.images?.[0]?.url),
+    phone: restaurant.phone || restaurant.phone_number || "",
+    menu_items: [restaurant.menu_items, restaurant.menu, restaurant.menus, restaurant.items].find(Array.isArray) || [],
+  };
+
   return (
     <article className="cd-public-feed-card cd-partner-menu-card">
+
+      {/* RESTAURANT PROFILE */}
+
       <div className="cd-feed-author">
-        <AuthorAvatar author={{full_name: restaurant.name, profile_image_1_url: restaurant.image_url}} />
+
+        <Link
+          to={restaurantDetailUrl}
+          state={{ selectedRestaurant }}
+          className="cd-partner-profile-link"
+          aria-label={`View ${restaurant.name}`}
+        >
+          <AuthorAvatar
+            author={{
+              full_name: restaurant.name,
+              profile_image_1_url: selectedRestaurant.photo_url,
+            }}
+          />
+        </Link>
+
         <div className="cd-feed-author-info">
-          <strong>{restaurant.name}</strong>
-          <span><ShieldCheck size={13} /> FoodKindl Partner Restaurant</span>
+          <Link
+            to={restaurantDetailUrl}
+            state={{ selectedRestaurant }}
+            className="cd-partner-name-link"
+          >
+            <strong>{restaurant.name}</strong>
+          </Link>
+
+          <span>
+            <ShieldCheck size={13} />
+            FoodKindl Partner Restaurant
+          </span>
+
         </div>
       </div>
-      {location && <div className="cd-feed-location"><MapPin size={13} />{location}</div>}
+
+      {/* RESTAURANT LOCATION */}
+
+      {location && (
+        <div className="cd-feed-location">
+          <MapPin size={13} />
+          {location}
+        </div>
+      )}
+
+      {/* DISH NAME AND PRICE */}
+
       <div className="cd-partner-dish-heading">
-        <h3 className="cd-feed-title">{dish.name}</h3>
-        {hasPrice && <strong className="cd-partner-price">{price.toLocaleString("en-IN", {style: "currency", currency: "INR"})}</strong>}
+
+        <h3 className="cd-feed-title">
+          {dish.name}
+        </h3>
+
+        {hasPrice && (
+          <strong className="cd-partner-price">
+            {price.toLocaleString("en-IN", {
+              style: "currency",
+              currency: "INR",
+            })}
+          </strong>
+        )}
+
       </div>
+
+      {/* DISH CATEGORY AND FOOD TYPE */}
+
       <div className="cd-partner-tags">
-        {[dish.category, dish.food_type].filter(Boolean).map((tag, i) => <span key={i}>{String(tag).replace(/[_-]/g, " ")}</span>)}
+
+        {[dish.category, dish.food_type]
+          .filter(Boolean)
+          .map((tag, index) => (
+            <span key={index}>
+              {String(tag).replace(/[_-]/g, " ")}
+            </span>
+          ))}
+
       </div>
-      {dish.description && <p className="cd-feed-text">{dish.description}</p>}
-      {image && <img key={image} src={image} alt={dish.name || "Restaurant dish"} className="cd-feed-image" loading="lazy" onError={e => {e.currentTarget.hidden = true;}} />}
+
+      {/* DISH DESCRIPTION */}
+
+      {dish.description && (
+        <p className="cd-feed-text">
+          {dish.description}
+        </p>
+      )}
+
+      {/* DISH IMAGE */}
+
+      {image && (
+        <img
+          key={image}
+          src={image}
+          alt={dish.name || "Restaurant dish"}
+          className="cd-feed-image"
+          loading="lazy"
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+        />
+      )}
+
+      {/* RESTAURANT FOOTER */}
+
       <div className="cd-feed-footer">
-        <span className="cd-partner-available"><Utensils size={14} /> Available on menu</span>
-        <Link to="/dine-out" className="cd-feed-details">Explore restaurants <ArrowRight size={14} /></Link>
+
+        <span className="cd-partner-available">
+          <Utensils size={14} />
+          Available on menu
+        </span>
+
+        <Link
+          to={restaurantDetailUrl}
+          state={{ selectedRestaurant }}
+          className="cd-feed-details"
+          aria-label={`View ${restaurant.name}`}
+        >
+          View restaurant
+          <ArrowRight size={14} />
+        </Link>
+
       </div>
+
     </article>
   );
 }
@@ -541,34 +667,90 @@ export default function PublicPosts({
     ]
   );
 
-  const loadPartnerMenus = useCallback(async (silent = false) => {
-    if (!includePartnerMenus || !isMounted.current || menuRequest.current ||
-        (silent && shouldPauseRefresh())) return;
+  const loadPartnerMenus = useCallback(
+  async (silent = false) => {
+
+    if (
+      !includePartnerMenus ||
+      !isMounted.current ||
+      menuRequest.current ||
+      (silent && shouldPauseRefresh())
+    ) {
+      return;
+    }
+
     const controller = new AbortController();
+
     menuRequest.current = controller;
-    if (!silent) setPartnerLoading(true);
+
+    if (!silent) {
+      setPartnerLoading(true);
+      setPartnerError("");
+    }
+
     try {
-      const response = await api.get(PARTNER_MENU_ENDPOINT, {
-        signal: controller.signal, timeout: 15000,
-      });
+      const response = await api.get(
+        PARTNER_MENU_ENDPOINT,
+        {
+          signal: controller.signal,
+          timeout: 30000,
+        }
+      );
+
       const menus = extractMenus(response.data);
-      if (!controller.signal.aborted && isMounted.current &&
-          (!silent || !shouldPauseRefresh())) {
-        setPartnerMenus(menus);
-        setPartnerError("");
+
+      console.log("TOTAL RESTAURANT MENUS:", menus.length);
+
+      if (
+        controller.signal.aborted ||
+        !isMounted.current
+      ) {
+        return;
       }
+
+      if (silent && shouldPauseRefresh()) {
+        return;
+      }
+
+      setPartnerMenus(menus);
+      setPartnerError("");
+
     } catch (err) {
-      if (!controller.signal.aborted && isMounted.current) {
-        if ([401, 403].includes(err?.response?.status)) setPartnerMenus([]);
-        setPartnerError("Restaurant menus could not be loaded. Please retry.");
+
+      if (
+        controller.signal.aborted ||
+        !isMounted.current
+      ) {
+        return;
       }
+
+      console.error(
+        "PARTNER MENU ERROR:",
+        err.response?.status,
+        err.response?.data || err.message
+      );
+
+      if ([401, 403].includes(err.response?.status)) {
+        setPartnerMenus([]);
+      }
+
+      setPartnerError(
+        "Restaurant menus could not be loaded. Please retry."
+      );
+
     } finally {
+
       if (menuRequest.current === controller) {
         menuRequest.current = null;
-        if (isMounted.current) setPartnerLoading(false);
+
+        if (isMounted.current) {
+          setPartnerLoading(false);
+        }
       }
     }
-  }, [includePartnerMenus, shouldPauseRefresh]);
+  },
+  [includePartnerMenus, shouldPauseRefresh]
+);
 
   function refreshFeed() {
     loadPosts(false);
@@ -593,7 +775,7 @@ export default function PublicPosts({
     function handleVisibilityChange() {
       if (!document.hidden) {
         loadPosts(true);
-      loadPartnerMenus(true);
+        loadPartnerMenus(true);
       }
     }
 

@@ -781,3 +781,33 @@
     padding: 5px 9px;
   }
 }
+
+/* CLICKABLE RESTAURANT PROFILE */
+
+.cd-partner-profile-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  text-decoration: none;
+  border-radius: 50%;
+}
+
+.cd-partner-name-link {
+  display: inline-block;
+  color: #fff4e5;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.cd-partner-name-link:hover {
+  color: #ffad76;
+  text-decoration: underline;
+}
+
+.cd-partner-name-link:focus-visible,
+.cd-partner-profile-link:focus-visible {
+  outline: 2px solid #ff873e;
+  outline-offset: 4px;
+}

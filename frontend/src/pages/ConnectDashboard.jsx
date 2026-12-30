@@ -20,7 +20,8 @@ import {
   UserPlus,
   UsersRound,
   Utensils,
-  X,ArrowRight
+  X,
+  ArrowRight
 } from "lucide-react";
 
 import { Link, useSearchParams } from "react-router-dom";
@@ -886,14 +887,16 @@ export default function ConnectDashboard() {
                     ))}
                   </section>
 
-                  {/* COMMUNITY STORIES */}
+                  {/* COMMUNITY STORIES AND RESTAURANT MENUS */}
+
                   <section
                     className="fkd-feed"
-                    aria-label="Community stories"
+                    aria-label="Community stories and restaurant menus"
                   >
                     <div className="fkd-feed-heading">
                       <div>
-                        <h2>Community Stories</h2>
+                        <h2>Community Stories & Menus</h2>
+
                         <p>
                           Explore food moments from our community
                           and delicious dishes from FoodKindl
@@ -915,16 +918,17 @@ export default function ConnectDashboard() {
                         </span>
 
                         <ArrowRight size={16} aria-hidden="true" />
-                      </Link> 
+                      </Link>
                     </div>
 
                     <div className="fkd-feed-content">
-                    <PublicPosts
-                      dashboardPreview={true}
-                      randomLimit={5}
-                      includePartnerMenus={true}
-                    />
-                  </div>
+                      <PublicPosts
+                        key="dashboard-mixed-feed"
+                        dashboardPreview={true}
+                        randomLimit={5}
+                        includePartnerMenus={true}
+                      />
+                    </div>
                   </section>
                 </>
               )}

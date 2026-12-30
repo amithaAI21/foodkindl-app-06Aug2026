@@ -1575,10 +1575,11 @@ class PartnerMenuPhotoView(
 # ============================================================
 from django.db.models import Prefetch
 
+
 class PublicPartnerMenusView(APIView):
     """
     Read-only API for members to view FoodKindl partner
-    restaurants and their available menu items.
+    restaurants, location details and available menu items.
     """
 
     permission_classes = [
@@ -1609,7 +1610,14 @@ class PublicPartnerMenusView(APIView):
                     "menu_items",
                     queryset=menu_items,
                     to_attr="available_menu_items",
-                )
+                ),
+                Prefetch(
+                    "images",
+                    queryset=RestaurantImage.objects.filter(
+                        is_active=True
+                    ).order_by("sort_order", "id"),
+                    to_attr="public_images",
+                ),
             )
             .distinct()
             .order_by("name")
@@ -1638,15 +1646,94 @@ class PublicPartnerMenusView(APIView):
             if not items:
                 continue
 
+            images = [
+                {
+                    "id": image.id,
+                    "image_url": image.image_url,
+                    "caption": image.caption,
+                }
+                for image in restaurant.public_images
+            ]
+
             results.append({
+
+                # RESTAURANT INFORMATION
+
                 "id": restaurant.id,
                 "name": restaurant.name,
                 "restaurant_type": restaurant.restaurant_type,
                 "description": restaurant.description,
                 "cuisine": restaurant.cuisine,
-                "image_url": restaurant.image_url,
+
+                # LOCATION INFORMATION
+
+                "address": restaurant.address,
                 "city": restaurant.city,
                 "locality": restaurant.locality,
+                "pincode": restaurant.pincode,
+
+                # MAP COORDINATES
+
+                "latitude": restaurant.latitude,
+                "longitude": restaurant.longitude,
+
+                # CONTACT INFORMATION
+
+                "phone": restaurant.phone_number,
+                "phone_number": restaurant.phone_number,
+                "website": restaurant.website,
+
+                # RESTAURANT PHOTOS
+
+                "image_url": restaurant.image_url,
+                "photo_url": restaurant.image_url,
+                "images": images,
+
+                # OPENING HOURS
+
+                "opening_time": restaurant.opening_time,
+                "closing_time": restaurant.closing_time,
+
+                # PRICE AND RATING
+
+                "rating": restaurant.rating,
+                "price_range": restaurant.price_range,
+                "average_cost_for_two":
+                    restaurant.average_cost_for_two,
+
+                # FOOD PREFERENCES
+
+                "serves_vegetarian":
+                    restaurant.serves_vegetarian,
+
+                "serves_non_vegetarian":
+                    restaurant.serves_non_vegetarian,
+
+                # FACILITIES
+
+                "has_parking": restaurant.has_parking,
+                "has_wifi": restaurant.has_wifi,
+                "accepts_cards": restaurant.accepts_cards,
+                "family_friendly": restaurant.family_friendly,
+                "outdoor_seating": restaurant.outdoor_seating,
+                "wheelchair_accessible":
+                    restaurant.wheelchair_accessible,
+
+                # FOODKINDL PARTNER AND BOOKING
+
+                "is_foodkindl_partner":
+                    restaurant.is_foodkindl_partner,
+
+                "accepts_foodkindl_booking":
+                    restaurant.accepts_foodkindl_booking,
+
+                "allows_walk_ins":
+                    restaurant.allows_walk_ins,
+
+                "is_active": restaurant.is_active,
+
+                # RESTAURANT MENU
+
                 "menu_items": items,
             })
 
@@ -1654,9 +1741,6 @@ class PublicPartnerMenusView(APIView):
             "count": len(results),
             "results": results,
         })
-        
-        
-
 
 
 from django.db.models import Q

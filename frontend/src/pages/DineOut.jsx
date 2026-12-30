@@ -847,7 +847,30 @@ export default function DineOut() {
   const [highlightedRestaurant, setHighlightedRestaurant] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
 
-  const [detailsRestaurant, setDetailsRestaurant] = useState(null);
+  const [detailsRestaurant, setDetailsRestaurant] = useState(() => {
+  const params = new URLSearchParams(routeLocation.search);
+
+  return params.get("step") === "details"
+    ? routeLocation.state?.selectedRestaurant ?? null
+    : null;
+});
+
+useEffect(() => {
+  const params = new URLSearchParams(routeLocation.search);
+
+  if (
+    params.get("step") === "details" &&
+    routeLocation.state?.selectedRestaurant
+  ) {
+    setDetailsRestaurant(
+      routeLocation.state.selectedRestaurant
+    );
+  }
+}, [
+  routeLocation.key,
+  routeLocation.search,
+  routeLocation.state,
+]);
 
   const restaurantDialogRef = useRef(null);
   const restaurantDetailTriggerRef = useRef(null);
