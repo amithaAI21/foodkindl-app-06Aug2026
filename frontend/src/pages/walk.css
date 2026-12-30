@@ -330,3 +330,148 @@
     flex: 1 1 95px;
   }
 }
+
+
+
+/* ============================================
+   FOOD WALK - GOOGLE MAPS POPUP FIX
+============================================ */
+
+.foodwalk3 .gm-style .gm-style-iw-c {
+  background: #21170f !important;
+  color: #fff4e5 !important;
+
+  border: 1px solid #69432b;
+  border-radius: 14px !important;
+
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.foodwalk3 .gm-style .gm-style-iw-d {
+  background: transparent !important;
+  color: #fff4e5 !important;
+}
+
+.foodwalk3 .gm-style .gm-style-iw-tc::after {
+  background: #21170f !important;
+}
+
+.foodwalk3 .gm-style .gm-style-iw-chr {
+  background: transparent !important;
+}
+
+.foodwalk3 .gm-style .gm-style-iw-ch {
+  color: #fff4e5 !important;
+}
+
+/* Visible close button */
+
+.foodwalk3 .gm-style .gm-ui-hover-effect {
+  opacity: 1 !important;
+}
+
+.foodwalk3 .gm-style .gm-ui-hover-effect span {
+  background-color: #fff4e5 !important;
+}
+
+.foodwalk3 .gm-style .gm-ui-hover-effect:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-radius: 50%;
+}
+
+.foodwalk3 .gm-style .gm-ui-hover-effect:focus-visible {
+  outline: 2px solid #ff873e;
+}
+
+
+/* ============================================
+   FOOD WALK FILTER ALIGNMENT
+============================================ */
+
+.foodwalk3 .filters .walk-partner-filter {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+
+  gap: 8px;
+  width: 100%;
+
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+
+  color: #fff4e5;
+  cursor: pointer;
+}
+
+.foodwalk3 .walk-partner-filter span {
+  white-space: nowrap;
+}
+
+.foodwalk3 .filters input[type="checkbox"] {
+  width: 17px !important;
+  height: 17px !important;
+
+  min-width: 17px;
+  flex-shrink: 0;
+
+  margin: 0;
+  padding: 0;
+
+  accent-color: #ff873e;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+
+  .foodwalk3 .filters {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .foodwalk3 .filters .walk-partner-filter {
+    font-size: 12px;
+  }
+}
+
+
+/* ============================================
+   FOOD WALK - COMPACT MAP POPUP
+============================================ */
+
+.foodwalk3 .wm .gm-style-iw-c {
+  background: #21170f !important;
+  color: #fff4e5 !important;
+
+  padding: 0 !important;
+  border: 1px solid #69432b;
+  border-radius: 12px !important;
+
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.foodwalk3 .wm .gm-style-iw-d {
+  background: transparent !important;
+  overflow: auto !important;
+}
+
+.foodwalk3 .wm .gm-style-iw-tc::after {
+  background: #21170f !important;
+}
+
+.fk-map-popup {
+  display: block;
+
+  padding: 12px 16px;
+
+  color: #fff4e5;
+  background: #21170f;
+
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+}

@@ -1061,12 +1061,12 @@ export default function LandingPage() {
             </h2>
 
             <p>
-              Foodkindl is a purpose-driven technology platform that transforms everyday food
-              experiences into oppurtunity for meaninful human connection.
+              FoodKindl is a purpose-driven technology platform that transforms everyday food
+              experiences into oppurtunity for meaningful human connection.
             </p>
 
             <p>
-              Through shared cooking, dinning experiences, intelligent food discovery and AI-powered
+              Through shared cooking, dining experiences, intelligent food discovery and AI-powered
               tools, we aim to reduce social isolation, connect generations and strengthen local food
               economies
             </p>
@@ -1108,13 +1108,13 @@ export default function LandingPage() {
                 },
                 {
                   icon: Sparkles,
-                  title: "Intelligent food experieneces",
-                  text: "AI-powered receipe discovey, personalized food exploartion.",
+                  title: "Intelligent food experiences",
+                  text: "AI-powered recipe discovery, personalized food exploration.",
                 },
                 {
                   icon: Store,
                   title: "Empowering local food economies",
-                  text: "Connecting communities with independent cafes, restaurants and local food business.",
+                  text: "Connecting communities with independent cafes, restaurants and local food business",
                 },
               ].map(({ icon: Icon, title, text }) => (
                 <li key={title}>
@@ -1291,13 +1291,14 @@ export default function LandingPage() {
             >
 
               <img
-                src="/images/icon.webp"
-                alt="FoodKindl"
-                loading="lazy"
-                decoding="async"
-                width="64"
-                height="64"
-              />
+              src="/images/icon.webp"
+              alt="FoodKindl"
+              className="fk-footer-logo"
+              loading="lazy"
+              decoding="async"
+              width="64"
+              height="64"
+            />
 
             </Link>
 

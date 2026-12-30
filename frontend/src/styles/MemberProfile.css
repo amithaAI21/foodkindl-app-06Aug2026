@@ -113,3 +113,96 @@
 @media (prefers-reduced-motion:reduce) {
   .fkm-profile *, .fkm-profile *::before,.fkm-profile *::after { animation:none !important; transition:none !important; }
 }
+
+
+/* =========================================
+   PROFILE PHOTO PREVIEW
+========================================= */
+
+.fkm-avatar-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.fkm-photo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(0, 0, 0, 0.92);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.fkm-photo-expanded {
+  max-width: 90vw;
+  max-height: 85vh;
+  object-fit: contain;
+  border-radius: 14px;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  box-shadow: 0 15px 60px rgba(0, 0, 0, 0.4);
+}
+
+.fkm-photo-close {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: white;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.fkm-photo-close:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+@media (max-width: 600px) {
+  .fkm-photo-expanded {
+    max-width: 94vw;
+    max-height: 80vh;
+    border-radius: 10px;
+  }
+
+  .fkm-photo-overlay {
+    padding: 10px;
+  }
+
+  .fkm-photo-close {
+    top: 16px;
+    right: 16px;
+  }
+}
+
+/* Profile header without cover banner */
+
+.fkm-cover {
+  display: none !important;
+}
+
+.fkm-hero {
+  min-height: unset !important;
+  height: auto !important;
+}
+
+.fkm-identity {
+  margin-top: 0 !important;
+  padding: 30px;
+  align-items: center;
+}
+
+@media (max-width: 600px) {
+  .fkm-identity {
+    padding: 20px;
+  }
+}

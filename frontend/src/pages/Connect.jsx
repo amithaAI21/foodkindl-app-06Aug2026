@@ -8,7 +8,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import "../styles/Connect.css";
-
+import { ArrowLeft } from "lucide-react";
 const FOOD_OPTIONS = ["All", "Vegetarian", "Non Vegetarian", "Vegan", "Eggetarian"];
 const LOCATION_OPTIONS = ["All", "Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune", "Kochi"];
 const VALID_TABS = ["discover", "requests", "connections"];
@@ -254,22 +254,93 @@ export default function Connect({ embedded = false }) {
     });
   }, [discoverableMembers, selectedFood, selectedLocation, searchQuery]);
 
-  const bestMatches = useMemo(() => filteredMembers
-    .map(member => ({ member, match: calculateFoodMatch(user?.profile, member?.profile) }))
-    .filter(item => item.match && item.match.food_match >= 60)
-    .sort((a, b) => b.match.food_match - a.match.food_match).slice(0, 4),
-    [filteredMembers, user?.profile]);
   
-  
-  // Identify featured members first
+  // ==========================================
+  // DEFAULT MEMBER SORTING
+  // ==========================================
+
+  const sortedMembers = useMemo(() => {
+    const myProfile = user?.profile || {};
+
+    const myCity = normalizeMatchText(myProfile.city);
+    const myLocality = normalizeMatchText(myProfile.locality);
+
+    return filteredMembers
+      .map(member => {
+        const profile = member.profile || {};
+
+        const match = calculateFoodMatch(
+          myProfile,
+          profile
+        );
+
+        const sameLocality = Boolean(
+          myLocality &&
+          myCity &&
+          normalizeMatchText(profile.city) === myCity &&
+          normalizeMatchText(profile.locality) === myLocality
+        );
+
+        const sameCity = Boolean(
+          myCity &&
+          normalizeMatchText(profile.city) === myCity
+        );
+
+        return {
+          member,
+          match,
+          score: match?.food_match ?? -1,
+          sameLocality,
+          sameCity,
+          hasPhoto: Boolean(getMemberPhoto(member)),
+        };
+      })
+      .sort((a, b) => {
+        return (
+          b.score - a.score ||
+
+          Number(b.sameLocality) -
+          Number(a.sameLocality) ||
+
+          Number(b.sameCity) -
+          Number(a.sameCity) ||
+
+          Number(b.hasPhoto) -
+          Number(a.hasPhoto) ||
+
+          getMemberName(a.member).localeCompare(
+            getMemberName(b.member)
+          )
+        );
+      });
+
+  }, [filteredMembers, user?.profile]);
+
+
+  // PEOPLE YOU MAY KNOW
+
+  const bestMatches = useMemo(() => {
+    return sortedMembers
+      .filter(item => item.score >= 60)
+      .slice(0, 4);
+  }, [sortedMembers]);
+
+
+  // FEATURED MEMBER IDS
+
   const featuredIds = new Set(
     bestMatches.map(item => String(item.member.id))
   );
 
-  // Explore more members (excluding featured members)
-  const otherMembers = filteredMembers.filter(
-    member => !featuredIds.has(String(member.id))
-  );
+
+  // EXPLORE MORE MEMBERS
+
+  const otherMembers = sortedMembers
+    .filter(
+      item => !featuredIds.has(String(item.member.id))
+    )
+    .map(item => item.member);
+
 
   // Pagination
   const totalOtherMembersPages = Math.ceil(
@@ -445,8 +516,8 @@ export default function Connect({ embedded = false }) {
         {!embedded && (
   <div className="fkc-page-back">
     <Link to="/dashboard" className="fk-btn fk-btn-secondary">
-      <ArrowUpRight size={16} />
-      Back to Dashboard
+    <ArrowLeft size={17} aria-hidden="true" />
+Back to Dashboard
     </Link>
   </div>
 )}

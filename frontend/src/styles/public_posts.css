@@ -567,3 +567,81 @@
     transition: none;
   }
 }
+
+
+@media (max-width: 768px) {
+
+  .fk-portrait-video {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #100c09;
+  }
+
+  .fk-portrait-video video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .fk-video-play-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+
+    width: 52px;
+    height: 52px;
+
+    display: grid;
+    place-items: center;
+
+    background: rgba(0, 0, 0, 0.55);
+    color: white;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+}
+
+
+/* ============================================
+   POST DESCRIPTION AND READ MORE FIX
+============================================ */
+
+.cd-public-feed-card .cd-feed-text {
+  display: block;
+  white-space: pre-line;
+  overflow: visible;
+  text-overflow: clip;
+
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+
+  max-height: none;
+  height: auto;
+
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.cd-feed-read-more-group {
+  display: inline;
+  white-space: nowrap;
+}
+
+.cd-feed-read-more {
+  display: inline;
+  color: #ffad76;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cd-feed-read-more:hover {
+  color: #ff873e;
+  text-decoration: underline;
+}

@@ -499,7 +499,7 @@ function Nearby({ save }) {
 
           {/* BUDGET */}
 
-          {control("budget", "Budget per person", {
+        {control("budget", "Budget\u00A0per\u00A0person\u00A0₹", {
             0: "Any budget",
             150: "₹150",
             200: "₹200",
@@ -552,15 +552,21 @@ function Nearby({ save }) {
           </label>
 
 
-          {/* FOODKINDL PARTNER FILTER */}
-          <label>
-            <input
-              type="checkbox"
-              checked={f.partnersOnly}
-              onChange={(e) => update("partnersOnly", e.target.checked)}
-            />{" "}
-            FoodKindl partners only
-          </label>
+          
+                {/* FOODKINDL PARTNER FILTER */}
+
+                <label className="walk-partner-filter">
+                  <input
+                    type="checkbox"
+                    checked={f.partnersOnly}
+                    onChange={(e) =>
+                      update("partnersOnly", e.target.checked)
+                    }
+                  />
+
+                  <span>FoodKindl partners only</span>
+                </label>
+
 
           {/* RESET FILTERS */}
 

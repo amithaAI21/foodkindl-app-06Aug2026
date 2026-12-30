@@ -44,7 +44,7 @@ const blank = (time, meal = mealAt(time)) => ({
 });
 const initial = clock(now.getHours() * 60 + now.getMinutes());
 const prompts = [
-  "I need to reach office by 9 AM on Goplan Global Axis. Find breakfast under ₹200. by car",
+  "I need to reach office by 9 AM on TVS Electronic City. Find breakfast under ₹200. by car",
   "Plan a three-stop food walk under ₹500.",
   "Find Kerala meals and coffee on my way to Whitefield.",
 ];

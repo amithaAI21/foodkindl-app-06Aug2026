@@ -14,12 +14,13 @@ import {
   MessageCircle,
   Newspaper,
   RefreshCw,
+  Plus,
   ShieldAlert,
   Sparkles,
   UserPlus,
   UsersRound,
   Utensils,
-  X
+  X,ArrowRight
 } from "lucide-react";
 
 import { Link, useSearchParams } from "react-router-dom";
@@ -750,7 +751,18 @@ export default function ConnectDashboard() {
                       ? "Discover restaurants and explore new food experiences."
                       : "What food moment will you share today?"}
                   </p>
-                </div>
+
+                  {!showPartnerRestaurants && (
+                    <Link
+                      to="/discover?createPost=true"
+                      className="fkd-create-post-btn"
+                    >
+                      <Plus size={20} aria-hidden="true" />
+                      <span>Share a food moment</span>
+                    </Link>
+                  )}
+
+                  </div>
 
                 <div className="fkd-top-actions">
                   <Link
@@ -891,10 +903,18 @@ export default function ConnectDashboard() {
                       <Link
                         to="/discover"
                         className="fkd-view-all"
+                        aria-label="View all community stories"
                       >
-                        View all stories
-                        <ArrowUpRight size={16} />
-                      </Link>
+                        <span className="fkd-view-all-desktop">
+                          View all stories
+                        </span>
+
+                        <span className="fkd-view-all-mobile">
+                          View all
+                        </span>
+
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </Link> 
                     </div>
 
                     <div className="fkd-feed-content">

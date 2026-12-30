@@ -688,22 +688,7 @@ export default function FoodInvites() {
 
 
   return (
-    <main className="fi-page">
-      <div
-        className={
-          "fi-ambient " +
-          "fi-ambient-one"
-        }
-        aria-hidden="true"
-      />
-
-      <div
-        className={
-          "fi-ambient " +
-          "fi-ambient-two"
-        }
-        aria-hidden="true"
-      />
+    <main className="fi-page fi-dark-page">
 
 
       {/* HERO */}

@@ -448,7 +448,7 @@ export function parseCommand(raw) {
       /\b(Gopalan Global Axis)\b/i
     ) ||
     s.match(
-      /\b(?:on|at|in|to|reach|office is)\s+((?:goplan|gopalan)\s+global\s+axis|[a-z][a-z0-9' -]{1,46}?\s+(?:tech park|business park|towers?|campus|it park|global axis))(?=[.,;!?]|\s+(?:and|by|in|at|before|for|under)\b|$)/i
+      /\b(?:on|at|in|to|reach|office is)\s+((?:gopalan|gopalan)\s+global\s+axis|[a-z][a-z0-9' -]{1,46}?\s+(?:tech park|business park|towers?|campus|it park|global axis))(?=[.,;!?]|\s+(?:and|by|in|at|before|for|under)\b|$)/i
     );
 
 

@@ -503,3 +503,56 @@
     box-sizing: border-box;
   }
 }
+
+
+/* ============================================
+   MOBILE TAB BAR FIX
+============================================ */
+
+@media (max-width: 768px) {
+
+  .fk-mobile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+
+    overflow-x: auto;
+    overflow-y: hidden;
+
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    -webkit-overflow-scrolling: touch;
+
+    scroll-snap-type: x proximity;
+    box-sizing: border-box;
+
+    padding-right: 16px;
+  }
+
+  .fk-mobile-tabs::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  .fk-mobile-tabs > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+}
+
+
+.fk-brand-logo {
+  height: 42px;
+  width: auto;
+  object-fit: contain;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}

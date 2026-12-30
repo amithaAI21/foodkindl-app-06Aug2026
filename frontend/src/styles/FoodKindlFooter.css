@@ -185,3 +185,28 @@ footer.fk-footer.fk-footer-custom .fk-footer-bottom p {
     flex-direction: column;
   }
 }
+
+/* FOODKINDL TRANSPARENT FOOTER LOGO */
+
+.fk-footer-brand .fk-footer-logo {
+  width: 110px;
+  height: auto;
+  object-fit: contain;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.fk-footer-brand > a {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+@media (max-width: 768px) {
+  .fk-footer-brand .fk-footer-logo {
+    width: 90px;
+    height: auto;
+  }
+}

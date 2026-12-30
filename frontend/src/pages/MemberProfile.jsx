@@ -35,12 +35,83 @@ function getErrorMessage(data, fallback = "The request could not be completed.")
 
 function MemberPhoto({ src, name }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [src]);
-  return src && !failed
-    ? <a className="fkm-avatar-link" href={src} target="_blank" rel="noreferrer noopener" aria-label={`Open ${name}'s profile photo`}>
-        <img className="fkm-avatar" src={src} alt={name} onError={() => setFailed(true)} />
-      </a>
-    : <div className="fkm-avatar fkm-avatar-placeholder" aria-hidden="true">{name?.charAt(0)?.toUpperCase() || <UserRound size={42} />}</div>;
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    setIsOpen(false);
+  }, [src]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen]);
+
+  if (!src || failed) {
+    return (
+      <div className="fkm-avatar fkm-avatar-placeholder">
+        {name?.charAt(0)?.toUpperCase() || <UserRound size={42} />}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="fkm-avatar-link"
+        onClick={() => setIsOpen(true)}
+        aria-label={`View ${name}'s profile photo`}
+      >
+        <img
+          className="fkm-avatar"
+          src={src}
+          alt={name}
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          className="fkm-photo-overlay"
+          onClick={() => setIsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profile photo"
+        >
+          <button
+            type="button"
+            className="fkm-photo-close"
+            onClick={() => setIsOpen(false)}
+            aria-label="Close photo"
+            autoFocus
+          >
+            ×
+          </button>
+
+          <img
+            className="fkm-photo-expanded"
+            src={src}
+            alt={name}
+            draggable={false}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </>
+  );
 }
 
 function FoodPreference({ icon: Icon, label, values, dietary = false }) {
@@ -268,8 +339,8 @@ export default function MemberProfile() {
           return (
             <>
               <header className="fkm-hero">
-                <div className="fkm-cover" aria-hidden="true"><img src="/images/foodkindl-member-cover.webp" alt="" /></div>
                 <div className="fkm-identity">
+
                   <MemberPhoto src={photo} name={name} />
                   <div className="fkm-identity-copy">
                     <p className="fkm-member-label"><ChefHat size={15} aria-hidden="true" /> FoodKindl member</p>

@@ -701,7 +701,7 @@ export default function SOSSafety() {
   return (
     <main className="fk-sos-editorial">
       <div className="fks-wrap">
-        <Link to="/connect-dashboard" className="fks-back"><ArrowLeft size={17} /> Back to dashboard</Link>
+        <Link to="/connect-dashboard" className="fks-back"><ArrowLeft size={17} aria-hidden="true" /> Back to Dashboard</Link>
         <header className="fks-header">
           <div className="fks-header-icon"><ShieldCheck size={30} aria-hidden="true" /></div>
           <div>
@@ -712,7 +712,23 @@ export default function SOSSafety() {
 
         <aside className="fks-emergency-note" aria-label="Important emergency guidance">
           <AlertTriangle size={22} aria-hidden="true" />
-          <div><strong>In immediate danger?</strong><p>Contact local emergency services directly. FoodKindl is not an emergency-response service; do not wait for an app alert.</p></div>
+          <div className="fks-emergency-content">
+            <strong>In immediate danger?</strong>
+            <p>Contact emergency services directly. FoodKindl is not an emergency-response service; do not wait for an app alert.</p>
+            <div className="fks-emergency-numbers">
+              {[
+                ["112", "Emergency services"],
+                ["181", "Women’s helpline"],
+                ["1091", "Women’s police helpline"],
+              ].map(([number, label]) => (
+                <a key={number} href={`tel:${number}`} className="fks-emergency-call" aria-label={`Call ${label} ${number}`}>
+                  <Phone size={17} aria-hidden="true" />
+                  <span><strong>{number}</strong><small>{label}</small></span>
+                </a>
+              ))}
+            </div>
+            <small className="fks-emergency-disclaimer">Emergency numbers for India. Helpline availability may vary by region.</small>
+          </div>
         </aside>
 
         <div className="fks-layout">
@@ -732,7 +748,7 @@ export default function SOSSafety() {
               >
                 <AlertTriangle size={34} strokeWidth={2.1} aria-hidden="true" />
                 <span className="fks-sos-button-title">SOS</span>
-                <span>{sosActive ? "Alert active" : sosLoading ? "Sending alert…" : statusCheck === "checking" || loadingContacts ? "Checking readiness…" : statusCheck === "unknown" ? "Refresh alert status" : contacts.length === 0 ? "Add a trusted contact" : "Tap once to activate"}</span>
+                <span>{sosActive ? "Alert active" : sosLoading ? "Sending alert…" : statusCheck === "checking" || loadingContacts ? "Checking readiness…" : statusCheck === "unknown" ? "Alert status unconfirmed" : contacts.length === 0 ? "Trusted contact required" : "Tap once to activate"}</span>
               </button>
               <p className="fks-action-hint" role="status">
                 {sosActive ? (sosLoading ? "Ending the current alert…" : "Your SOS is active. End it using I’m safe when you are safe.")
@@ -743,9 +759,6 @@ export default function SOSSafety() {
                   : contacts.length === 0 ? "Add at least one trusted contact to enable SOS."
                   : `Alert your ${contactCountLabel}. Use SOS only when you need help.`}
               </p>
-              {!sosActive && !loadingContacts && contacts.length === 0 && (
-                <a className="fks-inline-link" href="#fks-contacts" onClick={() => setShowContactForm(true)}><Plus size={15} /> Add a trusted contact</a>
-              )}
               {!sosActive && statusCheck === "unknown" && (
                 <button type="button" className="fks-secondary" onClick={loadActiveSOS} disabled={sosLoading}>Refresh alert status</button>
               )}

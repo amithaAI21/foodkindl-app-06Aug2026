@@ -81,6 +81,7 @@ export default function Register() {
     useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [acceptedAgreement, setAcceptedAgreement] = useState(false);
 
   const [error, setError] = useState("");
 
@@ -175,6 +176,11 @@ export default function Register() {
 
     if (form.password !== form.confirm_password) {
       setError("Passwords do not match.");
+      return;
+    }
+
+    if (!acceptedAgreement) {
+      setError("Please accept the Terms of Use and acknowledge the Privacy Policy.");
       return;
     }
 
@@ -760,6 +766,29 @@ export default function Register() {
 
                 </label>
 
+                {/* TERMS AND PRIVACY AGREEMENT */}
+                <div className="fk-register-agreement">
+                  <label htmlFor="register-agreement">
+                    <input
+                      id="register-agreement"
+                      type="checkbox"
+                      checked={acceptedAgreement}
+                      onChange={(event) => {
+                        setAcceptedAgreement(event.target.checked);
+                        setError("");
+                      }}
+                      required
+                      disabled={loading}
+                    />
+                    <span>
+                      I agree to FoodKindl's{" "}
+                      <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms of Use</Link>
+                      {" "}and acknowledge the{" "}
+                      <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>.
+                    </span>
+                  </label>
+                </div>
+
                 {/* ERROR MESSAGE */}
 
                 {error && (
@@ -775,7 +804,7 @@ export default function Register() {
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !acceptedAgreement}
                 >
                   {loading
                     ? "Creating account..."
@@ -1026,6 +1055,35 @@ export default function Register() {
           color: #d4c5b8;
           cursor: pointer;
           padding: 0;
+        }
+
+        /* TERMS AND PRIVACY AGREEMENT */
+        .fk-register-v2 .fk-register-agreement {
+          padding: 12px;
+          border: 1px solid #60402c;
+          border-radius: 9px;
+          background: #251a12;
+        }
+        .fk-register-v2 form .fk-register-agreement label {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          font-weight: 400;
+          line-height: 1.5;
+          cursor: pointer;
+        }
+        .fk-register-v2 .fk-register-agreement input[type="checkbox"] {
+          appearance: auto;
+          width: 18px;
+          height: 18px;
+          flex: 0 0 18px;
+          margin: 2px 0 0;
+          padding: 0;
+          accent-color: #ff873e;
+          cursor: pointer;
+        }
+        .fk-register-v2 .fk-register-agreement a {
+          text-decoration: underline;
         }
 
         /* SUBMIT BUTTON */

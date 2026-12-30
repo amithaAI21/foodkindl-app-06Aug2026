@@ -23,7 +23,7 @@ const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 import NotFound from "./pages/NotFound";
 import { BookingNotificationsProvider } from "./context/BookingNotifications";
 import InstallAppBanner from "./components/InstallAppBanner";
-
+import ContentProtection from "./components/ContentProtection";
 // ============================================================
 // LOGGED-IN APP PAGES
 // ============================================================
@@ -424,6 +424,9 @@ export default function App() {
       key={invitationUserId ?? "guest"}
       userId={invitationUserId}
     >
+
+      <ContentProtection />
+      
       <ScrollToTop />
       <CanonicalUrl />
       <ThemeController />

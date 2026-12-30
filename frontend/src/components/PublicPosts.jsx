@@ -38,6 +38,22 @@ const LATEST_POSTS = 2;
 // MEDIA URL
 // ============================================================
 
+function truncatePostText(value, limit = 150) {
+  const text = String(value ?? "").trim();
+
+  if (text.length <= limit) {
+    return {
+      text,
+      truncated: false,
+    };
+  }
+
+  return {
+    text: text.slice(0, limit).trimEnd(),
+    truncated: true,
+  };
+}
+
 function getMediaUrl(path) {
   if (!path || typeof path !== "string") {
     return "";
@@ -659,6 +675,8 @@ export default function PublicPosts({
               post.video_url || post.video
             );
 
+            const postPreview = truncatePostText(post.text, 150);
+
             return (
               <article
                 className="cd-public-feed-card"
@@ -702,11 +720,26 @@ export default function PublicPosts({
 
                 {/* POST DESCRIPTION */}
 
-                {post.text && (
-                  <p className="cd-feed-text">
-                    {post.text}
-                  </p>
-                )}
+                
+                  {/* POST DESCRIPTION */}
+
+                  {postPreview.text && (
+                    <p className="cd-feed-text">
+                      {postPreview.text}
+                      {postPreview.truncated && (
+                        <span className="cd-feed-read-more-group">
+                          {"… "}
+                          <Link
+                            to={`/community/post/${post.id}`}
+                            className="cd-feed-read-more"
+                          >
+                            Read more
+                          </Link>
+                        </span>
+                      )}
+                    </p>
+                  )}
+
 
                 {/* POST IMAGE */}
 

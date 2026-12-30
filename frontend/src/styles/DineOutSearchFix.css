@@ -1,0 +1,207 @@
+
+/* ============================================
+   FOODKINDL - DINE OUT SEARCH FIX
+============================================ */
+
+/* SEARCH FIELD GRID */
+
+.fk-discovery-panel .fk-discovery-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.fk-discovery-panel .fk-discovery-location,
+.fk-discovery-panel .fk-discovery-name {
+  width: 100%;
+  min-width: 0;
+}
+
+/* LOCATION ROW */
+
+.fk-discovery-panel .fk-location-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+/* LOCATION INPUT WRAPPER */
+
+.fk-discovery-panel .location-input-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 50px;
+  gap: 10px;
+  padding: 0 14px;
+  box-sizing: border-box;
+
+  background: #1c1510 !important;
+  border: 1px solid #69432b !important;
+  border-radius: 12px !important;
+}
+
+/* FIX WHITE INPUT */
+
+.fk-discovery-panel #fk-area-input {
+  flex: 1;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 48px;
+
+  background: transparent !important;
+  color: #fff4e5 !important;
+
+  border: none !important;
+  border-radius: 0 !important;
+  outline: none;
+  box-shadow: none !important;
+
+  padding: 0 !important;
+  font-size: 14px;
+  font-family: inherit;
+
+  color-scheme: dark;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* PLACEHOLDER */
+
+.fk-discovery-panel #fk-area-input::placeholder {
+  color: #bca99a !important;
+  opacity: 1;
+}
+
+/* LOCATION ICON */
+
+.fk-discovery-panel .location-input-wrap > svg {
+  color: #ffad76;
+  flex-shrink: 0;
+}
+
+/* FOCUS */
+
+.fk-discovery-panel .location-input-wrap:focus-within {
+  border-color: #ff873e !important;
+  box-shadow: 0 0 0 3px rgba(255, 135, 62, 0.12);
+}
+
+/* BROWSER AUTOFILL */
+
+.fk-discovery-panel #fk-area-input:-webkit-autofill,
+.fk-discovery-panel #fk-area-input:-webkit-autofill:hover,
+.fk-discovery-panel #fk-area-input:-webkit-autofill:focus {
+  -webkit-box-shadow:
+    0 0 0 1000px #1c1510 inset !important;
+
+  -webkit-text-fill-color: #fff4e5 !important;
+  caret-color: #fff4e5;
+}
+
+/* GPS BUTTON */
+
+.fk-discovery-panel .fk-gps-button {
+  flex-shrink: 0;
+  min-height: 50px;
+  white-space: nowrap;
+}
+
+/* MATCH RESTAURANT SEARCH FIELD */
+
+.fk-discovery-panel .fk-name-search {
+  min-height: 50px;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #1c1510 !important;
+  border: 1px solid #69432b !important;
+  border-radius: 12px;
+}
+
+.fk-discovery-panel #fk-restaurant-input {
+  width: 100%;
+  min-width: 0;
+  background: transparent !important;
+  color: #fff4e5 !important;
+}
+
+.fk-discovery-panel #fk-restaurant-input::placeholder {
+  color: #bca99a;
+  opacity: 1;
+}
+
+/* ============================================
+   BRIGHTEN FIND CUISINE BUTTON
+============================================ */
+
+button.fk-cuisine-detect-button {
+  min-height: 46px;
+  padding: 12px 24px;
+
+  background: linear-gradient(
+    135deg,
+    #ffbd80,
+    #ff873e
+  ) !important;
+
+  color: #201007 !important;
+  border: 1px solid #ffad76 !important;
+  border-radius: 10px;
+
+  font-size: 14px;
+  font-weight: 700;
+
+  opacity: 1;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+button.fk-cuisine-detect-button:hover:not(:disabled) {
+  background: #ffbd80 !important;
+  box-shadow: 0 4px 16px rgba(255, 135, 62, 0.2);
+}
+
+button.fk-cuisine-detect-button:disabled {
+  background: #67412c !important;
+  color: #f2c7a7 !important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+/* ============================================
+   MOBILE RESPONSIVE
+============================================ */
+
+@media (max-width: 900px) {
+  .fk-discovery-panel .fk-discovery-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .fk-discovery-panel .fk-location-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fk-discovery-panel .location-input-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .fk-discovery-panel .fk-gps-button {
+    width: 100%;
+  }
+
+  button.fk-cuisine-detect-button {
+    width: 100%;
+  }
+
+  .fk-discovery-panel #fk-area-input {
+    font-size: 16px;
+  }
+}

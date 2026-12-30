@@ -1427,7 +1427,7 @@ function LivePreview({
 
         <p>
           <span>🕒</span>
-          Created: {createdAt ? formatCreatedTime(createdAt) : "Recorded when first saved"}
+          Draft: {createdAt ? formatCreatedTime(createdAt) : "Not yet published"}
         </p>
 
         <p>

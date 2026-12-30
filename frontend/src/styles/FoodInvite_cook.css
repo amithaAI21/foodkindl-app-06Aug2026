@@ -603,3 +603,83 @@
 @media (prefers-reduced-motion: reduce) {
   .fi-page *, .fi-page *::before, .fi-page *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+
+
+/* ============================================
+   COOK TOGETHER - SAFETY CHECKBOXES
+============================================ */
+
+.fi-cook-safety {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+
+  padding: 16px;
+  margin-top: 20px;
+
+  background: #21170f;
+  border: 1px solid #69432b;
+  border-radius: 12px;
+}
+
+.fi-cook-safety .fi-cook-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+
+  color: #fff4e5;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fi-cook-checkbox input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+
+  display: grid;
+  place-content: center;
+
+  width: 19px !important;
+  height: 19px !important;
+  min-width: 19px;
+  flex-shrink: 0;
+
+  padding: 0 !important;
+  margin: 0;
+
+  background: #170e0b;
+  border: 1.5px solid #a47b60;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.fi-cook-checkbox input[type="checkbox"]:checked {
+  background: #ff873e;
+  border-color: #ff873e;
+}
+
+.fi-cook-checkbox input[type="checkbox"]:checked::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid #21170f;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.fi-cook-checkbox input[type="checkbox"]:focus-visible {
+  outline: 2px solid #ffad76;
+  outline-offset: 3px;
+}
+
+@media (max-width: 768px) {
+  .fi-cook-safety {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+}

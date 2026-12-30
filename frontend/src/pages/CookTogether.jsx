@@ -1576,53 +1576,44 @@ export default function CookTogether() {
 
         </div>
 
-        {/* SAFETY */}
+        
+          {/* SAFETY */}
 
-        <div className="fi-options">
+          <div className="fi-options fi-cook-safety">
 
-          <label>
+            <label className="fi-cook-checkbox">
+              <input
+                type="checkbox"
+                checked={form.verified_only}
+                onChange={(event) =>
+                  updateField(
+                    "verified_only",
+                    event.target.checked
+                  )
+                }
+              />
 
-            <input
-              type="checkbox"
-              checked={
-                form.verified_only
-              }
-              onChange={(
-                event
-              ) =>
-                updateField(
-                  "verified_only",
-                  event.target.checked
-                )
-              }
-            />
+              <span>Verified profiles only</span>
+            </label>
 
-            Verified profiles only
+            <label className="fi-cook-checkbox">
+              <input
+                type="checkbox"
+                checked={form.women_only}
+                onChange={(event) =>
+                  updateField(
+                    "women_only",
+                    event.target.checked
+                  )
+                }
+              />
 
-          </label>
+              <span>Women-only invite</span>
+            </label>
 
-          <label>
+          </div>
 
-            <input
-              type="checkbox"
-              checked={
-                form.women_only
-              }
-              onChange={(
-                event
-              ) =>
-                updateField(
-                  "women_only",
-                  event.target.checked
-                )
-              }
-            />
-
-            Women-only invite
-
-          </label>
-
-        </div>
+        
 
         {/* ERROR */}
 

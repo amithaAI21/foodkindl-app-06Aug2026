@@ -150,19 +150,32 @@ export default function WalkMap({
                 p.number ? "stop" + p.number : label === "B" ? "end" : "start",
               ),
             );
-          if (highlighted && g.InfoWindow && p.name) {
-            const content = document.createElement("strong");
-            content.style.cssText =
-              "display:block;color:#271104;font:600 14px system-ui;padding:3px 6px";
-            content.textContent = p.name;
-            const tip = new g.InfoWindow({
-              content,
-              disableAutoPan: true,
-              maxWidth: 240,
-            });
-            tip.open({ map, anchor: m, shouldFocus: false });
-            objects.push({ setMap: () => tip.close() });
-          }
+          
+              if (highlighted && g.InfoWindow && p.name) {
+                const content = document.createElement("div");
+
+                content.className = "fk-map-popup";
+                content.textContent = p.name;
+
+                const tip = new g.InfoWindow({
+                  content,
+                  ariaLabel: p.name,
+                  disableAutoPan: true,
+                  headerDisabled: true,
+                  maxWidth: 240,
+                });
+
+                tip.open({
+                  map,
+                  anchor: m,
+                  shouldFocus: false,
+                });
+
+                objects.push({
+                  setMap: () => tip.close(),
+                });
+              }
+
           objects.push(m);
         }
         mark(center, route ? "A" : "•", "#247beb");

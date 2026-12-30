@@ -56,7 +56,7 @@ import "../styles/FocusedRestaurantMapFix.css";
 import "../styles/DineOutDishDetails.css";
 import "../styles/DineOutCompactPlan.css";
 import "../styles/DineOutTableBooking.css";
-
+import "../styles/DineOutSearchFix.css";
 import api from "../api";
 import ShareExperience from "../components/ShareExperience";
 
