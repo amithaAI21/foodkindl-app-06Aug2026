@@ -15,7 +15,7 @@ import {
 } from "react-router-dom";
 
 import api from "../api";
-
+import "../styles/reset_password.css";
 
 function getErrorMessage(data) {
   if (!data) {

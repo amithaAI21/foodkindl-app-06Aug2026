@@ -645,3 +645,139 @@
   color: #ff873e;
   text-decoration: underline;
 }
+
+
+/* ==========================================
+   FOODKINDL RESTAURANT PARTNER MENU FEED
+========================================== */
+
+.cd-partner-menu-card {
+  background: #211710;
+  border: 1px solid #60402c;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.cd-partner-menu-card .cd-feed-author-info span {
+  color: #a1e7b1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cd-partner-dish-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.cd-partner-dish-heading .cd-feed-title {
+  margin: 0;
+  color: #fff4e5;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.cd-partner-price {
+  color: #ffad76;
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cd-partner-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cd-partner-tags span {
+  padding: 6px 12px;
+  background: #34251b;
+  border: 1px solid #60402c;
+  border-radius: 30px;
+  color: #e7cbb6;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+/* COMPACT RESTAURANT MENU IMAGE */
+
+.cd-partner-menu-card .cd-feed-image {
+  display: block;
+
+  width: 100%;
+  max-width: 420px;
+
+  height: 240px;
+  max-height: 240px;
+
+  margin: 14px auto;
+
+  object-fit: cover;
+  border-radius: 12px;
+
+  aspect-ratio: auto;
+}
+
+/* MOBILE MENU IMAGE */
+
+@media (max-width: 768px) {
+  .cd-partner-menu-card .cd-feed-image {
+    max-width: 100%;
+    height: 190px;
+    max-height: 190px;
+    margin: 12px auto;
+  }
+}
+
+.cd-partner-menu-card img[hidden] {
+  display: none !important;
+}
+
+.cd-partner-available {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #a1e7b1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cd-partner-menu-card .cd-feed-details {
+  color: #ffad76;
+  font-weight: 600;
+}
+
+.cd-partner-menu-card .cd-feed-text {
+  color: #e7cbb6;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+/* MOBILE RESPONSIVENESS */
+
+@media (max-width: 768px) {
+
+  .cd-partner-dish-heading .cd-feed-title {
+    font-size: 17px;
+  }
+
+  .cd-partner-price {
+    font-size: 17px;
+  }
+
+  .cd-partner-menu-card .cd-feed-footer {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .cd-partner-tags span {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+}

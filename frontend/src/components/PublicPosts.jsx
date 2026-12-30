@@ -8,6 +8,8 @@ import {
 
 import {
   Globe2,
+  Utensils,
+  ShieldCheck,
   Heart,
   MessageCircle,
   RefreshCw,
@@ -29,6 +31,60 @@ const API_BASE = (
   import.meta.env.VITE_BACKEND_URL ||
   "https://foodkindl-25aug-uns4.onrender.com"
 ).replace(/\/+$/, "");
+
+const PARTNER_MENU_ENDPOINT =
+  import.meta.env.VITE_PARTNER_MENUS_ENDPOINT || "/partner/public-menus/";
+
+function extractMenus(data) {
+  const restaurants = Array.isArray(data) ? data : data?.results;
+  if (!Array.isArray(restaurants)) throw new Error("Invalid menu response");
+  const queues = restaurants.filter(r => r?.id != null &&
+    r.is_active !== false && r.is_foodkindl_partner !== false &&
+    Array.isArray(r.menu_items)).map(restaurant =>
+      shufflePosts(restaurant.menu_items.filter(dish => dish?.id != null &&
+        dish.is_available !== false)).map(dish => ({
+          restaurant, dish, key: `menu-${restaurant.id}-${dish.id}`,
+          itemType: "partner-menu"
+        })));
+  const mixed = [];
+  const longest = Math.max(0, ...queues.map(q => q.length));
+  for (let i = 0; i < longest; i++) {
+    for (const queue of queues) if (queue[i]) mixed.push(queue[i]);
+  }
+  return [...new Map(mixed.map(item => [item.key, item])).values()];
+}
+
+function PartnerMenuCard({ restaurant, dish }) {
+  const image = getMediaUrl(dish.image_url || dish.image);
+  const location = [restaurant.locality, restaurant.city].filter(Boolean).join(", ");
+  const price = Number(dish.price);
+  const hasPrice = dish.price != null && String(dish.price).trim() !== "" && Number.isFinite(price) && price >= 0;
+  return (
+    <article className="cd-public-feed-card cd-partner-menu-card">
+      <div className="cd-feed-author">
+        <AuthorAvatar author={{full_name: restaurant.name, profile_image_1_url: restaurant.image_url}} />
+        <div className="cd-feed-author-info">
+          <strong>{restaurant.name}</strong>
+          <span><ShieldCheck size={13} /> FoodKindl Partner Restaurant</span>
+        </div>
+      </div>
+      {location && <div className="cd-feed-location"><MapPin size={13} />{location}</div>}
+      <div className="cd-partner-dish-heading">
+        <h3 className="cd-feed-title">{dish.name}</h3>
+        {hasPrice && <strong className="cd-partner-price">{price.toLocaleString("en-IN", {style: "currency", currency: "INR"})}</strong>}
+      </div>
+      <div className="cd-partner-tags">
+        {[dish.category, dish.food_type].filter(Boolean).map((tag, i) => <span key={i}>{String(tag).replace(/[_-]/g, " ")}</span>)}
+      </div>
+      {dish.description && <p className="cd-feed-text">{dish.description}</p>}
+      {image && <img key={image} src={image} alt={dish.name || "Restaurant dish"} className="cd-feed-image" loading="lazy" onError={e => {e.currentTarget.hidden = true;}} />}
+      <div className="cd-feed-footer">
+        <span className="cd-partner-available"><Utensils size={14} /> Available on menu</span>
+        <Link to="/dine-out" className="cd-feed-details">Explore restaurants <ArrowRight size={14} /></Link>
+      </div>
+    </article>
+  );
+}
 
 const REFRESH_INTERVAL = 30000;
 const MAX_POSTS = 6;
@@ -294,8 +350,13 @@ function AuthorAvatar({ author }) {
 export default function PublicPosts({
   dashboardPreview = false,
   randomLimit,
+  includePartnerMenus = dashboardPreview,
 }) {
   const [posts, setPosts] = useState([]);
+  const [partnerMenus, setPartnerMenus] = useState([]);
+  const [partnerLoading, setPartnerLoading] = useState(includePartnerMenus);
+  const [partnerError, setPartnerError] = useState("");
+  const menuRequest = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] =
@@ -480,6 +541,40 @@ export default function PublicPosts({
     ]
   );
 
+  const loadPartnerMenus = useCallback(async (silent = false) => {
+    if (!includePartnerMenus || !isMounted.current || menuRequest.current ||
+        (silent && shouldPauseRefresh())) return;
+    const controller = new AbortController();
+    menuRequest.current = controller;
+    if (!silent) setPartnerLoading(true);
+    try {
+      const response = await api.get(PARTNER_MENU_ENDPOINT, {
+        signal: controller.signal, timeout: 15000,
+      });
+      const menus = extractMenus(response.data);
+      if (!controller.signal.aborted && isMounted.current &&
+          (!silent || !shouldPauseRefresh())) {
+        setPartnerMenus(menus);
+        setPartnerError("");
+      }
+    } catch (err) {
+      if (!controller.signal.aborted && isMounted.current) {
+        if ([401, 403].includes(err?.response?.status)) setPartnerMenus([]);
+        setPartnerError("Restaurant menus could not be loaded. Please retry.");
+      }
+    } finally {
+      if (menuRequest.current === controller) {
+        menuRequest.current = null;
+        if (isMounted.current) setPartnerLoading(false);
+      }
+    }
+  }, [includePartnerMenus, shouldPauseRefresh]);
+
+  function refreshFeed() {
+    loadPosts(false);
+    loadPartnerMenus(false);
+  }
+
   // ==========================================================
   // INITIAL LOAD + AUTOMATIC REFRESH
   // ==========================================================
@@ -488,14 +583,17 @@ export default function PublicPosts({
     isMounted.current = true;
 
     loadPosts(false);
+    loadPartnerMenus(false);
 
     const interval = window.setInterval(() => {
       loadPosts(true);
+      loadPartnerMenus(true);
     }, REFRESH_INTERVAL);
 
     function handleVisibilityChange() {
       if (!document.hidden) {
         loadPosts(true);
+      loadPartnerMenus(true);
       }
     }
 
@@ -515,11 +613,21 @@ export default function PublicPosts({
       );
 
       requestRef.current?.abort();
+      menuRequest.current?.abort();
+      menuRequest.current = null;
 
       requestRef.current = null;
       isFetching.current = false;
     };
-  }, [loadPosts]);
+  }, [loadPosts, loadPartnerMenus]);
+
+  const menus = includePartnerMenus ? partnerMenus : [];
+  const mixedFeed = [];
+  for (let i = 0; i < Math.max(posts.length, menus.length); i++) {
+    if (posts[i]) mixedFeed.push(posts[i]);
+    if (menus[i]) mixedFeed.push(menus[i]);
+  }
+  const displayedFeed = mixedFeed.slice(0, displayLimit);
 
   // ==========================================================
   // RENDER
@@ -564,7 +672,7 @@ export default function PublicPosts({
             <button
               type="button"
               className="cd-feed-refresh-button"
-              onClick={() => loadPosts(false)}
+              onClick={refreshFeed}
               disabled={loading}
               title={
                 lastUpdated
@@ -602,7 +710,7 @@ export default function PublicPosts({
 
           <button
             type="button"
-            onClick={() => loadPosts(false)}
+            onClick={refreshFeed}
           >
             <RefreshCw size={15} />
             Retry
@@ -610,9 +718,16 @@ export default function PublicPosts({
         </div>
       )}
 
+      {includePartnerMenus && partnerError && (
+        <div className="cd-post-error" role="status">
+          {partnerError}
+          <button type="button" onClick={() => loadPartnerMenus(false)} disabled={partnerLoading}>Retry menus</button>
+        </div>
+      )}
+
       {/* LOADING STATE */}
 
-      {loading && posts.length === 0 ? (
+      {(loading || (includePartnerMenus && partnerLoading)) && displayedFeed.length === 0 ? (
         <div className="cd-post-loading">
           <RefreshCw
             size={22}
@@ -621,13 +736,13 @@ export default function PublicPosts({
 
           Loading food stories...
         </div>
-      ) : posts.length === 0 ? (
+      ) : displayedFeed.length === 0 ? (
         /* EMPTY STATE */
 
         <div className="cd-post-empty">
           <ImageIcon size={30} />
 
-          <h3>No public food stories yet</h3>
+          <h3>{includePartnerMenus ? "No food stories or menus available" : "No public food stories yet"}</h3>
 
           <p>
             Public posts shared by FoodKindl
@@ -636,7 +751,7 @@ export default function PublicPosts({
 
           <button
             type="button"
-            onClick={() => loadPosts(false)}
+            onClick={refreshFeed}
           >
             <RefreshCw size={15} />
             Refresh
@@ -657,11 +772,15 @@ export default function PublicPosts({
           onTouchStart={() => {
             isInteracting.current = true;
           }}
+          onTouchCancel={() => { isInteracting.current = false; }}
           onTouchEnd={() => {
             isInteracting.current = false;
           }}
         >
-          {posts.map((post) => {
+          {displayedFeed.map((post) => {
+            if (post.itemType === "partner-menu") {
+              return <PartnerMenuCard key={post.key} restaurant={post.restaurant} dish={post.dish} />;
+            }
             const author = post.author || {};
 
             const authorName =
@@ -680,7 +799,7 @@ export default function PublicPosts({
             return (
               <article
                 className="cd-public-feed-card"
-                key={post.id}
+                key={`member-${post.id}`}
               >
                 {/* AUTHOR INFORMATION */}
 
@@ -719,9 +838,6 @@ export default function PublicPosts({
                 )}
 
                 {/* POST DESCRIPTION */}
-
-                
-                  {/* POST DESCRIPTION */}
 
                   {postPreview.text && (
                     <p className="cd-feed-text">

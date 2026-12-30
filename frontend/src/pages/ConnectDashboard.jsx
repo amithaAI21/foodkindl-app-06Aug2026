@@ -895,8 +895,9 @@ export default function ConnectDashboard() {
                       <div>
                         <h2>Community Stories</h2>
                         <p>
-                          Discover what people are sharing
-                          about food.
+                          Explore food moments from our community
+                          and delicious dishes from FoodKindl
+                          partner restaurants.
                         </p>
                       </div>
 
@@ -918,11 +919,12 @@ export default function ConnectDashboard() {
                     </div>
 
                     <div className="fkd-feed-content">
-                      <PublicPosts
-                        dashboardPreview={true}
-                        randomLimit={5}
-                      />
-                    </div>
+                    <PublicPosts
+                      dashboardPreview={true}
+                      randomLimit={5}
+                      includePartnerMenus={true}
+                    />
+                  </div>
                   </section>
                 </>
               )}
